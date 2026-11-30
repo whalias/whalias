@@ -38,8 +38,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Finder and Spotlight can take a volume this script just attached, even when
+# nothing was mounted before the build. Retry, then force the one we own.
+detach_volume() {
+	target=$1
+	force=$2
+	try=0
+	while [ "$try" -lt 8 ]; do
+		if /usr/bin/hdiutil detach "$target" >/dev/null 2>&1; then
+			return 0
+		fi
+		try=$((try + 1))
+		/bin/sleep 1
+	done
+	if [ "$force" = 1 ]; then
+		/usr/bin/hdiutil detach -force "$target" >/dev/null
+	else
+		/usr/bin/hdiutil detach "$target" >/dev/null
+	fi
+}
+
 if [ -d /Volumes/Whalias ]; then
-	/usr/bin/hdiutil detach /Volumes/Whalias
+	detach_volume /Volumes/Whalias 0
 fi
 
 rsvg-convert -w $((win_w * 2)) -h $((win_h * 2)) -o "$work/background.png" "$root/dmg/background.svg"
@@ -51,7 +71,7 @@ rw="$work/whalias-rw.dmg"
 /usr/bin/hdiutil create -size "${mb}m" -fs HFS+ -volname Whalias "$rw" >/dev/null
 
 mount=/Volumes/Whalias
-/usr/bin/hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$mount" "$rw" >/dev/null
+/usr/bin/hdiutil attach -readwrite -noverify -noautoopen -nobrowse -mountpoint "$mount" "$rw" >/dev/null
 attached=1
 
 /usr/bin/ditto "$app" "$mount/Whalias.app"
@@ -70,7 +90,7 @@ fi
 	"$app_x" "$app_y" "$drop_x" "$drop_y"
 /bin/sync
 
-/usr/bin/hdiutil detach "$mount" >/dev/null
+detach_volume "$mount" 1
 attached=0
 
 out="$root/.build/Whalias-${version}-arm64.dmg"
