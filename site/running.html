@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Running Whalias — Whalias</title>
+  <meta name="description" content="Using the Whalias app and menu bar, what each setting does, the whalias command, and fixes for common problems.">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('whalias-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+      try {
+        var OS_KEY = 'whalias-os';
+        var NAME_PREFIX = 'whalias:';
+        var VALID_OS = { macos: true, linux: true, windows: true };
+        var now = Date.now();
+        var os = '';
+        var hash = '';
+        try {
+          hash = String(location.hash || '').replace(/^#/, '');
+          hash = decodeURIComponent(hash);
+        } catch (e) {}
+        if (VALID_OS[hash] === true) {
+          os = hash;
+          var json = JSON.stringify({ os: os, exp: now + 64800000 });
+          try { localStorage.setItem(OS_KEY, json); } catch (e) {}
+          try { sessionStorage.setItem(OS_KEY, json); } catch (e) {}
+          try {
+            if (!window.name || window.name.indexOf(NAME_PREFIX) === 0) {
+              window.name = NAME_PREFIX + json;
+            }
+          } catch (e) {}
+        } else {
+          var raws = [];
+          try { raws.push(localStorage.getItem(OS_KEY)); } catch (e) {}
+          try { raws.push(sessionStorage.getItem(OS_KEY)); } catch (e) {}
+          try {
+            var winName = String(window.name || '');
+            if (winName.indexOf(NAME_PREFIX) === 0) raws.push(winName.slice(NAME_PREFIX.length));
+          } catch (e) {}
+          var best = null;
+          var foundAny = false;
+          for (var i = 0; i < raws.length; i++) {
+            if (!raws[i]) continue;
+            foundAny = true;
+            var pref = null;
+            try { pref = JSON.parse(raws[i]); } catch (e) {}
+            if (pref && VALID_OS[pref.os] === true && typeof pref.exp === 'number' && isFinite(pref.exp) && (!best || pref.exp > best.exp)) {
+              best = pref;
+            }
+          }
+          if (best && now < best.exp) {
+            os = best.os;
+          } else if (foundAny) {
+            try { localStorage.removeItem(OS_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(OS_KEY); } catch (e) {}
+            try {
+              if (String(window.name || '').indexOf(NAME_PREFIX) === 0) window.name = '';
+            } catch (e) {}
+          }
+        }
+        if (!os) {
+          var nav = window.navigator || {};
+          var sources = [];
+          try {
+            if (nav.userAgentData && nav.userAgentData.platform) sources.push(nav.userAgentData.platform);
+          } catch (e) {}
+          sources.push(nav.platform, nav.userAgent);
+          for (var s = 0; s < sources.length && !os; s++) {
+            var platform = String(sources[s] || '');
+            if (!platform) continue;
+            if (/win/i.test(platform)) {
+              os = 'windows';
+            } else if (/mac|iphone|ipad|ipod/i.test(platform)) {
+              os = 'macos';
+            } else if (/linux|x11|cros|chrome ?os|android/i.test(platform)) {
+              os = 'linux';
+            }
+          }
+          if (!os) os = 'macos';
+        }
+        root.setAttribute('data-os', os);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    .page-eyebrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+    .doc-lead {
+      font-size: 1.125rem;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+      margin-top: 0.5rem;
+      margin-bottom: 1.75rem;
+    }
+    .app-anatomy {
+      margin: 1.5rem 0 1.75rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .app-anatomy-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.7rem 1rem;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+    }
+    .app-anatomy-left {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+    .app-lights {
+      display: inline-flex;
+      gap: 0.35rem;
+      margin-right: 0.25rem;
+    }
+    .app-lights span {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--border-strong);
+    }
+    .app-anatomy-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .mock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .mock-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+    .mock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--ink-secondary);
+    }
+    .app-anatomy-body {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.9rem;
+      padding: 1.1rem;
+    }
+    .mock-container-card {
+      padding: 0.85rem 0.95rem;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+    }
+    .mock-name-row {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 0.22rem 0;
+      color: var(--ink);
+    }
+    .mock-name-row svg {
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    .mock-link {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .mock-dim {
+      color: var(--ink-secondary);
+    }
+    .trouble-list {
+      display: grid;
+      gap: 0.95rem;
+      margin: 1.25rem 0 1.75rem;
+    }
+    .trouble-card {
+      padding: 1rem 1.15rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .trouble-card h3 {
+      margin-top: 0;
+      margin-bottom: 0.45rem;
+      font-size: 1rem;
+    }
+    .trouble-card p {
+      margin: 0.35rem 0 0;
+      font-size: 0.91rem;
+      line-height: 1.58;
+      color: var(--ink-secondary);
+    }
+  </style>
+  <script src="./assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html" aria-label="Whalias home">
+      <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+        <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+      </svg>
+      <span class="brand-name">Whalias</span>
+      <span class="brand-domain">.wha.internal</span>
+    </a>
+
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a class="nav-link" href="./index.html">Overview</a>
+      <a class="nav-link" href="./docs.html">Docs</a>
+      <a class="nav-link" href="./install.html">Install</a>
+      <a class="nav-link" href="./running.html" aria-current="page">Running</a>
+      <a class="nav-link" href="./containers.html">Containers</a>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search docs</span>
+        <kbd>/</kbd>
+      </button>
+      <a class="header-ext" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">Releases</a>
+      <a class="header-github" href="https://github.com/whalias/whalias" target="_blank" rel="noopener" aria-label="Whalias on GitHub">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle light/dark theme">
+        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <aside class="docs-sidebar" aria-label="Documentation">
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Getting Started</div>
+      <a class="sidebar-link" href="./docs.html">Overview</a>
+      <a class="sidebar-link" href="./install.html">Installation</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./install.html#macos">macOS</a>
+        <a class="sidebar-sublink" href="./install.html#linux">Linux <span class="badge badge-planned">Planned</span></a>
+        <a class="sidebar-sublink" href="./install.html#windows">Windows <span class="badge badge-planned">Planned</span></a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Using Whalias</div>
+      <a class="sidebar-link" href="./running.html" aria-current="page">Running Whalias</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./running.html#macos-app">Window and menu bar</a>
+        <a class="sidebar-sublink" href="./running.html#settings">Settings</a>
+        <a class="sidebar-sublink" href="./running.html#cli">Command line</a>
+        <a class="sidebar-sublink" href="./running.html#troubleshooting">Troubleshooting</a>
+      </div>
+      <a class="sidebar-link" href="./containers.html">Configuring Containers</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./containers.html#simulator">Name preview</a>
+        <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
+        <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
+        <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+        <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
+        <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Project</div>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases &nearr;</a>
+    </div>
+  </aside>
+
+  <main id="main-content" class="docs-main">
+    <article class="docs-prose">
+      <div class="page-eyebrow">
+        <span class="badge badge-navy">Using Whalias</span>
+        <span class="badge badge-shipped">App &amp; CLI</span>
+      </div>
+      <h1>Running Whalias</h1>
+      <p class="doc-lead">
+        The Whalias app shows your container names, tells you when something needs attention, and holds the settings. The <code>whalias</code> command gives you the same names in the terminal.
+      </p>
+
+      <div class="os-switcher" data-os-switcher role="group" aria-label="Operating system">
+        <button type="button" class="os-btn is-active" data-os-choice="macos" aria-pressed="true">macOS</button>
+        <button type="button" class="os-btn" data-os-choice="linux" aria-pressed="false">Linux <span class="badge badge-planned">Planned</span></button>
+        <button type="button" class="os-btn" data-os-choice="windows" aria-pressed="false">Windows <span class="badge badge-planned">Planned</span></button>
+      </div>
+
+      <div class="os-panel is-active" data-os-panel="macos">
+      <h2 id="macos-app">Window and menu bar</h2>
+      <p>
+        Your names keep working with the window closed. The Whalias container in Docker and a small background helper on your Mac do the work, so the window is only there when you want to look.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>When you</th>
+              <th>What happens</th>
+              <th>Names keep working?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Close the window or quit</strong> (<code>Cmd+W</code>, <code>Cmd+Q</code>)</td>
+              <td>The window and Dock icon go away. Whalias stays in the menu bar.</td>
+              <td><strong>Yes</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Log out or restart your Mac</strong></td>
+              <td>Whalias starts again when Docker does.</td>
+              <td><strong>Yes</strong>, once Docker is running</td>
+            </tr>
+            <tr>
+              <td><strong>Choose Shutdown Whalias</strong></td>
+              <td>After you confirm, Whalias removes its container and quits.</td>
+              <td><strong>No</strong>, until you open Whalias again</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        When you open Whalias, it starts Docker Desktop or OrbStack if needed, then starts its container and reconnects. That doesn't need your password. You're asked for one only when part of the setup needs repair.
+      </p>
+
+      <h3 id="main-window">The main window</h3>
+      <div class="app-anatomy" role="region" aria-label="Whalias main window layout preview">
+        <div class="app-anatomy-bar">
+          <div class="app-anatomy-left">
+            <span class="app-lights" aria-hidden="true"><span></span><span></span><span></span></span>
+            <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
+              <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+              <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+            </svg>
+            <span>Whalias</span>
+          </div>
+          <div class="app-anatomy-right">
+            <span class="mock-pill"><span class="mock-dot"></span>All set</span>
+            <span class="mock-btn">Settings</span>
+            <span class="mock-btn">Controller &darr;</span>
+          </div>
+        </div>
+        <div class="app-anatomy-body">
+          <div class="mock-container-card">
+            <div class="mock-name-row">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span class="mock-link">web.myproject.wha.internal</span>
+            </div>
+            <div class="mock-name-row">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span class="mock-link">myproject-web-1.wha.internal</span>
+            </div>
+          </div>
+          <div class="mock-container-card">
+            <div class="mock-name-row">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>db.myproject<span class="mock-dim">.wha.internal</span></span>
+            </div>
+            <div class="mock-name-row">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>myproject-db-1<span class="mock-dim">.wha.internal</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ul>
+        <li>
+          <strong>Status.</strong> The pill at the top reads <code>All set</code> when everything is working. Otherwise it names the problem, such as <code>Docker is not running</code> or <code>Tunnel is down</code>. Click it to see the four parts Whalias checks (Docker, Controller, Tunnel, and Name lookups), each with a button to fix it when there's something to fix.
+        </li>
+        <li>
+          <strong>Names.</strong> Every <code>.wha.internal</code> name for your containers. Names that serve a website are links; click one to open it in your browser. Names for services like PostgreSQL or Redis are plain text. The copy button next to each name copies it to the clipboard.
+        </li>
+        <li>
+          <strong>Controller menu.</strong> <strong>Start</strong>, <strong>Stop</strong>, <strong>Restart</strong>, and <strong>Recreate</strong> the Whalias container. None of them ask for a password.
+        </li>
+      </ul>
+
+      <h2 id="menu-bar">Menu bar</h2>
+      <p>
+        Click the whale in the menu bar for:
+      </p>
+      <ul>
+        <li>The current status.</li>
+        <li>Up to five of your container links, to open in your browser.</li>
+        <li><strong>Open Whalias</strong>, to bring back the window.</li>
+        <li><strong>Settings&hellip;</strong></li>
+        <li><strong>Shutdown Whalias</strong>, which removes the Whalias container and quits.</li>
+      </ul>
+
+      <h2 id="settings">Settings</h2>
+      <p>
+        Settings has two tabs, <strong>General</strong> and <strong>Maintenance</strong>.
+      </p>
+
+      <h3 id="settings-general">General</h3>
+      <ul>
+        <li><strong>Image:</strong> where the Whalias container image comes from. Leave it on <strong>Docker Hub</strong>. <strong>A folder on this Mac</strong> builds the image from a copy of the Whalias source code, for people working on Whalias itself, and adds <strong>Rebuild</strong> to the Controller menu.</li>
+        <li><strong>Hosts-file fallback:</strong> off by default. Turn it on if a VPN or your browser's secure DNS setting stops <code>.wha.internal</code> names from resolving. Whalias asks for your password, then writes your current names into <code>/etc/hosts</code>. That list doesn't update by itself, so turn the setting off and on again after you add containers.</li>
+        <li><strong>Start Whalias when you log in:</strong> on by default. This only affects the window and menu bar icon. Your names work either way.</li>
+        <li><strong>Show menu bar icon as full color:</strong> uses the colored whale in the menu bar.</li>
+        <li><strong>Shutdown Whalias:</strong> removes the Whalias container and quits, the same as in the menu bar.</li>
+      </ul>
+
+      <h3 id="settings-maintenance">Maintenance</h3>
+      <ul>
+        <li><strong>Repair:</strong> puts back anything from setup that's missing or broken. Asks for your password.</li>
+        <li><strong>Restart tunnel:</strong> reconnects your Mac to your containers. Usually no password.</li>
+        <li><strong>Trust CA</strong> and <strong>Remove CA trust:</strong> add or remove the Whalias certificate in your keychain. If you remove it, Repair leaves it out until you choose Trust CA again.</li>
+        <li><strong>Technical details:</strong> which Docker engine Whalias is using and how the background helper is doing. Useful when you report a problem.</li>
+        <li><strong>Uninstall:</strong> removes Whalias from your Mac and from Docker. See <a href="./install.html#uninstall">Uninstalling</a>.</li>
+      </ul>
+      </div>
+
+      <div class="os-panel" data-os-panel="linux" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Linux support is coming</h3>
+          <p>
+            Linux support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS documentation</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="windows" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Windows support is coming</h3>
+          <p>
+            Windows support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS documentation</button>
+          </div>
+        </div>
+      </div>
+
+      <h2 id="cli">Command line</h2>
+      <div class="os-switcher" data-os-switcher role="group" aria-label="Operating system">
+        <button type="button" class="os-btn is-active" data-os-choice="macos" aria-pressed="true">macOS</button>
+        <button type="button" class="os-btn" data-os-choice="linux" aria-pressed="false">Linux <span class="badge badge-planned">Planned</span></button>
+        <button type="button" class="os-btn" data-os-choice="windows" aria-pressed="false">Windows <span class="badge badge-planned">Planned</span></button>
+      </div>
+
+      <div class="os-panel is-active" data-os-panel="macos">
+      <p>
+        Setup installs the <code>whalias</code> command for you. It has three commands. Everything else lives in the app.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Command</th>
+              <th>What it does</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>whalias ls</code></td>
+              <td>Lists your container names, the container each belongs to, and its link if it has one.</td>
+            </tr>
+            <tr>
+              <td><code>whalias ls --json</code></td>
+              <td>The same list as JSON, for scripts. See <a href="#json-schema">JSON output</a>.</td>
+            </tr>
+            <tr>
+              <td><code>whalias open &lt;name&gt;</code></td>
+              <td>Opens the name's link in your browser. Use the full name as <code>whalias ls</code> shows it, for example <code>whalias open web.myproject.wha.internal</code>.</td>
+            </tr>
+            <tr>
+              <td><code>whalias uninstall</code></td>
+              <td>Removes Whalias after asking for your password. See <a href="./install.html#uninstall">Uninstalling</a>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        If you've scaled a Compose service to more than one container, the service name belongs to all of them, and <code>whalias open</code> stops with <code>&lt;name&gt; is listed more than once</code>. Use one container's own name instead, such as <code>myproject-web-2.wha.internal</code>.
+      </p>
+
+      <p>Here's what <code>whalias ls</code> looks like:</p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sh</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>$ whalias ls
+NAME                        ADDRESS       DNAT        CONTAINER        URL
+db.myproject.wha.internal   10.254.253.2  172.18.0.2  myproject-db-1   -
+web.myproject.wha.internal  10.254.253.1  172.18.0.3  myproject-web-1  https://web.myproject.wha.internal</code></pre>
+      </div>
+
+      <p>
+        <code>ADDRESS</code> is the container's Whalias address, which stays the same when you recreate the container. <code>DNAT</code> is its current address inside Docker. A <code>-</code> means there's no value, for example a database with no link.
+      </p>
+
+      <h2 id="json-schema">JSON output</h2>
+      <p>
+        <code>whalias ls --json</code> prints the same list for scripts:
+      </p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">json</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>{
+  "schemaVersion": 1,
+  "names": [
+    {
+      "name": "web.myproject.wha.internal",
+      "container": "myproject-web-1",
+      "source": "compose",
+      "running": true,
+      "address": "10.254.253.1",
+      "dnat": "172.18.0.3",
+      "url": "https://web.myproject.wha.internal",
+      "certificate": "whalias"
+    },
+    {
+      "name": "db.myproject.wha.internal",
+      "container": "myproject-db-1",
+      "source": "compose",
+      "running": true,
+      "address": "10.254.253.2",
+      "dnat": "172.18.0.2"
+    }
+  ]
+}</code></pre>
+      </div>
+
+      <ul>
+        <li><code>names</code> is sorted by name and can be empty.</li>
+        <li><code>source</code> is <code>"compose"</code> for a <code>&lt;service&gt;.&lt;project&gt;</code> name and <code>"container"</code> for a name made from the container name.</li>
+        <li><code>dnat</code> is left out when the container is stopped or Whalias can't reach it.</li>
+        <li><code>url</code> and <code>certificate</code> appear only for names with a link. <code>certificate</code> is <code>"whalias"</code> when Whalias provides the HTTPS certificate, or <code>"container"</code> when your container serves its own on port 443.</li>
+        <li><code>schemaVersion</code> is currently <code>1</code>.</li>
+      </ul>
+
+      <h2 id="troubleshooting">Troubleshooting</h2>
+      <div class="trouble-list">
+        <div class="trouble-card">
+          <h3 id="trouble-docker"><code>Docker is not running</code> or <code>Docker was not found</code></h3>
+          <p>
+            Start Docker Desktop or OrbStack. If you have both, check that <code>docker context show</code> names the one you want. If you switch engines after installing Whalias, click <strong>Repair</strong> in <strong>Settings &rarr; Maintenance</strong> so Whalias moves to the new one.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-controller"><code>Controller is missing</code> or <code>Controller is not running</code></h3>
+          <p>
+            Click the status pill and use the button next to Controller. <strong>Start</strong> brings the Whalias container back. <strong>Repair</strong> creates it again if it was removed.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-name-taken"><code>Controller name is taken</code></h3>
+          <p>
+            Another container is already called <code>whalias</code>, and Whalias won't touch a container it didn't create. Rename or remove that container, then click <strong>Repair</strong>.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-tunnel"><code>Tunnel is down</code> or <code>Name lookups are missing</code></h3>
+          <p>
+            Click <strong>Restart tunnel</strong>, from the status pill or in <strong>Settings &rarr; Maintenance</strong>. If the problem stays, click <strong>Repair</strong>.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-new-container">A new container doesn't have a link yet</h3>
+          <p>
+            After a container starts, Whalias looks for a website in it. The link can take up to about 15 seconds to appear. If it still doesn't show up, see the next two items.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-loopback-bind">The site doesn't load, or the name has no link</h3>
+          <p>
+            Many dev servers, including Vite, Flask, Django, and Rails, listen only on <code>127.0.0.1</code> inside the container by default. Whalias can't reach a server like that. Have it listen on <code>0.0.0.0</code>, for example with <code>vite --host 0.0.0.0</code>.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-dnat-dash">A <code>docker run</code> container has no working name</h3>
+          <p>
+            A plain <code>docker run</code> puts the container on Docker's default network, which Whalias doesn't use. Create a network and run the container on it: <code>docker network create devnet</code>, then <code>docker run --network devnet ...</code>. Compose creates a network for you, so Compose projects work as they are. See <a href="./containers.html#networks">Docker networks</a>.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-vpn">Names stop working on a VPN</h3>
+          <p>
+            Some VPNs, such as Zscaler, GlobalProtect, and Cisco AnyConnect, and some browser secure DNS settings handle name lookups themselves and skip Whalias. Turn on <strong>Hosts-file fallback</strong> in <strong>Settings &rarr; General</strong>. Turn it off and on again after you add containers.
+          </p>
+        </div>
+
+        <div class="trouble-card">
+          <h3 id="trouble-logs">Logs</h3>
+          <p>
+            <code>docker logs whalias</code> shows what the Whalias container is doing. The background helper writes to <code>/var/log/whalias/tunnel.log</code>. Both are useful to include when you <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">report an issue</a>.
+          </p>
+        </div>
+      </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="linux" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Linux support is coming</h3>
+          <p>
+            Linux support, including the <code>whalias</code> command, is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS CLI &amp; troubleshooting</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="windows" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Windows support is coming</h3>
+          <p>
+            Windows support, including the <code>whalias</code> command, is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS CLI &amp; troubleshooting</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="docs-pager" aria-label="Pagination">
+        <a class="pager-card pager-prev" href="./install.html">
+          <span class="pager-label">Previous</span>
+          <span class="pager-title">Installation</span>
+        </a>
+        <a class="pager-card pager-next" href="./containers.html">
+          <span class="pager-label">Next</span>
+          <span class="pager-title">Configuring Containers</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="docs-toc" aria-label="On this page">
+    <div class="toc-inner">
+      <div class="toc-heading">On this page</div>
+      <nav data-toc></nav>
+    </div>
+  </aside>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo-row">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+          <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+        </svg>
+        <strong>Whalias</strong>
+      </div>
+      <p>Container domains and trusted HTTPS under <code>.wha.internal</code> for Docker.</p>
+      <p class="footer-meta">Apache-2.0 License &middot; Copyright 2026 Anthony W. Rainer</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Documentation</div>
+      <a href="./docs.html">Overview</a>
+      <a href="./install.html">Installation</a>
+      <a href="./running.html">Running Whalias</a>
+      <a href="./containers.html">Configuring Containers</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Platforms</div>
+      <a href="./install.html#macos">macOS (Apple Silicon)</a>
+      <a href="./install.html#linux">Linux (Planned)</a>
+      <a href="./install.html#windows">Windows (Planned)</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Project</div>
+      <a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository</a>
+      <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+      <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">Report an Issue</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <style>
+    .fav-bg { fill: #0b1c24; stroke: #173847; }
+    .fav-spout { stroke: #00B4D8; }
+    .fav-whale { fill: #e3f2f7; }
+    @media (prefers-color-scheme: light) {
+      .fav-bg { fill: #f4f7f8; stroke: #c9dce4; }
+      .fav-spout { stroke: #009fc0; }
+      .fav-whale { fill: #0E4D64; }
+    }
+  </style>
+  <rect class="fav-bg" x="1" y="1" width="62" height="62" rx="14" fill="#0b1c24" stroke="#173847" stroke-width="2"/>
+  <g transform="translate(4, 3.8) scale(0.875)">
+    <path class="fav-spout" fill="none" stroke="#00B4D8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+    <path class="fav-whale" fill="#e3f2f7" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+  </g>
+</svg>

@@ -24,8 +24,8 @@ the plan is still that nothing Whalias ships keeps running on the host, apart fr
 where Docker Desktop needs one. On macOS, decided 20 November 2026, a root helper owns the tunnel
 interface and one route; section 3 records that. The native data-plane app considered on
 19 November 2026 stays rejected (section 14). The menu-bar app does not own DNS, the tunnel, or
-HTTPS. The plan is [docs/host-app.md](docs/host-app.md). The app is not built yet. The scripts in
-`scripts/macos/` are the development stand-in on this machine.
+HTTPS. The plan is [docs/host-app.md](docs/host-app.md). The app is `app/macos`, and the helper it
+installs is `host/macos/helper.sh`. The old `scripts/macos/` install is retired.
 
 ## Where the project lives
 
@@ -36,7 +36,7 @@ not been done.
 
 | What | Where | State |
 | --- | --- | --- |
-| Website, docs | [whalias.dev](https://whalias.dev) | Registered at Cloudflare Registrar, on Cloudflare DNS. A placeholder page for now. `.dev` is HSTS-preloaded, so the site is HTTPS only. macOS installs are the app. Linux still plans an `install.sh`. Windows installs are the tray app, from a GitHub release or winget |
+| Website, docs | [whalias.dev](https://whalias.dev) | Registered at Cloudflare Registrar, on Cloudflare DNS. A placeholder page in `site/`, published to Cloudflare Pages. `.dev` is HSTS-preloaded, so the site is HTTPS only. macOS installs are the app, from a DMG or a Homebrew cask. Windows installs are the tray app, from an MSI or winget. There is no `install.sh` |
 | Source code | [github.com/whalias](https://github.com/whalias) (GitHub organization) | Created, no code yet |
 | Homebrew tap | [github.com/whalias/homebrew-tap](https://github.com/whalias/homebrew-tap) | Created, empty. Will hold a cask, `brew install --cask whalias/tap/whalias`, that installs Whalias.app. The app installs the `whalias` command on first launch |
 | Container image, primary | `ghcr.io/whalias/whalias` (GitHub Container Registry) | Comes with the GitHub organization; nothing else to claim |
@@ -58,7 +58,7 @@ its own machine as far as a client can tell.
 Whalias is meant to give the same experience with ordinary Docker:
 
 - Docker on macOS, whichever local engine is current, Docker Desktop or OrbStack. Docker Desktop on Windows, and Docker Engine on Linux.
-- On macOS, install the app and finish its first launch. One admin prompt, then nothing to configure. Linux still has a setup command. Windows is not decided.
+- On macOS, install the app and finish its first launch. One admin prompt, then nothing to configure. Linux installs its host app when that product is built. Windows installs the tray app from an MSI. The Windows tunnel is not decided.
 - One codebase, written in Go, built into one multi-architecture Linux container image. On macOS, launchd runs a helper shell script, and that script runs `wireguard-go`. The helper is not a signed host binary. The menu-bar app in section 14 will be a host binary. Its first copies are unsigned.
 - No app signing yet. The helper is not a signed Mac app, and it is not the `lo0` alias job from spike 16. A "Background Items Added" notification can still appear for the LaunchDaemon. Whether it does is not settled. Setup does not install a job that aliases `lo0`.
 
@@ -85,8 +85,8 @@ Whalias is meant to give the same experience with ordinary Docker:
   how it arrives. First launch installs the helper, the login item, the controller, the CA, and
   the `whalias` command. It lists names, opens HTTP and HTTPS targets, and restarts the tunnel
   helper. It does not own the data path. Login Items shows the helper as Whalias once that launch
-  has tied the job to the app. The plan is [docs/host-app.md](docs/host-app.md). The app is not
-  built yet. Linux stays a CLI, with systemd only where a host tunnel helper must keep running.
+  has tied the job to the app. The plan is [docs/host-app.md](docs/host-app.md). The app is
+  built. Linux stays a CLI, with systemd only where a host tunnel helper must keep running.
   The Windows tray waits on a Windows service. Section 14.
 
 ### Out of scope, by decision
@@ -178,7 +178,7 @@ DNS responder, `127.87.0.2` for the status page at `wha.internal`, and `127.87.0
 for containers, 252 of them. (87 is the character code of "W".) It avoids `127.0.1.x`, because
 Debian and Ubuntu map the machine's own hostname to `127.0.1.1` and older Ubuntu releases ran a DNS
 server on `127.0.1.1:53`, and it avoids `127.0.0.53` and `127.0.0.54`, which systemd-resolved uses.
-The setup script can configure a larger or different block on Linux. `127.87.0.0/24` is not the macOS
+The Linux host app can configure a larger or different block on Linux. `127.87.0.0/24` is not the macOS
 default. On macOS the stable subnet is `10.254.253.0/24`. The status page is later work, not an
 address in this macOS build, and it is not `127.87.0.2` on a Mac.
 
@@ -268,19 +268,30 @@ iptables -t nat -A PREROUTING -i wg0 -p tcp -d <stable> --dport 443 -j REDIRECT 
   controller writes `/keys/controller.pub` and keeps its private key in the data volume, not in
   `/keys`. After those two public files exist, the only conversation is WireGuard. A stale
   handshake means the helper drops the route and the interface.
-- When the container is not running, or Docker cannot be inspected, the helper deletes the route,
-  removes `/var/run/wireguard/<utun>.sock`, destroys the `utun` with `ifconfig`, and exits. It does
-  not kill processes. Launchd must not restart that exit. The same teardown runs when the helper
-  exits and when Docker Desktop quits.
+- Stopping or removing the controller closes the WireGuard tunnel: the helper deletes the route,
+  removes `/var/run/wireguard/<utun>.sock`, and destroys the `utun` with `ifconfig`. The helper
+  process stays running. It opens the tunnel again when the controller is back and passes the same
+  mount checks, or when the app asks. The app asks through `/var/run/whalias/ctrl`. Start, stop,
+  and restart of the tunnel do not ask for a password. A password is required only to start or
+  restart the launchd job, which is when that job is not running or does not answer. The helper
+  does not kill processes. Launchd must not restart an exit.
 - Host DNS is `/etc/resolver/wha.internal` with `nameserver 127.0.0.1` and `port 5387`. The
   nameserver is not `127.87.0.1`. Answers are addresses in `10.254.253.0/24`, never the bridge
   address.
-- HTTPS follows section 10, inside the container. The proxy listens on `127.0.0.1:8443`. If TCP 443
-  on the bridge address accepts a connection, the handshake passes through and the client sees the
-  container's certificate. Otherwise the controller redirects that TCP connection to its proxy,
-  which presents the Whalias certificate and forwards plain HTTP to `dev.whalias.http-port` when
-  that label is a port, or to the first of 80, 8080, 3000, 5000, and 8000 that accepts. If none
-  accept, there is no proxy. The name has to resolve to the stable tunnel address. The CA is
+- HTTPS follows section 10, inside the container. The proxy listens on `10.254.254.2:8443`, the
+  `wg0` address that REDIRECT targets. When `dev.whalias.http-port` is a port other than 443, the
+  probe tries that port first. If it accepts, the controller redirects TCP 443 on the stable address
+  to the proxy, even when TCP 443 on the bridge also accepts. The proxy presents the Whalias
+  certificate for the container's `wha.internal` names and forwards to that port. The hop is
+  cleartext HTTP/1.1 unless `dev.whalias.upstream` is exactly `h2c`, which speaks cleartext HTTP/2
+  and does not fall back. Any other TLS server name, or a handshake with no server name, is spliced to the bridge's 443 with the
+  ClientHello intact when 443 accepted, so a hosts-file name still sees the container's certificate,
+  and is closed when it did not. If the labeled port does not accept, there is no proxy and no
+  pass-through. With no label, a label that is not a port, or a label of 443, a TCP connect to 443
+  on the bridge means the handshake passes through by DNAT and the client sees the container's
+  certificate. Otherwise, unless the label is 443, the proxy forwards to the first of 80, 8080, 3000,
+  5000, and 8000 that accepts. If none accept, there is no proxy. The name has to resolve to the
+  stable tunnel address. The CA is
   name-constrained to `wha.internal`. The app's first launch adds the public certificate to the
   System keychain. TCP port 80 is not a host bind and not a redirect. DNAT
   delivers it like any other listened port. The only redirect is TCP 443, and only when the probe
@@ -292,15 +303,15 @@ iptables -t nat -A PREROUTING -i wg0 -p tcp -d <stable> --dport 443 -j REDIRECT 
 
 | Component | Where it runs | Responsibility |
 | --- | --- | --- |
-| Whalias.app and the `whalias` command | The Mac, as the logged-in user. The command is `/usr/local/bin/whalias`, installed by the app | The app is the macOS install. First launch writes the config, the DNS registration, the tunnel helper, the controller, and the public CA in the System keychain, and installs the command. The command lists names, opens one, and uninstalls. There is no `whalias doctor`. Linux still uses a setup script for its networks and its root certificate. Windows setup is not decided |
-| macOS tunnel helper | The Mac, root, under launchd | A shell script, label `dev.whalias.tunnel`. Runs `wireguard-go -f utun` with `WG_TUN_NAME_FILE`. Owns the `utun`, the Mac's WireGuard peer, and the one route for `10.254.253.0/24`. `KeepAlive` is absent. When the controller is gone it deletes the route, removes the WireGuard socket, destroys the `utun`, and exits, and launchd does not restart that exit. Not used on Linux. Not a signed app, and not an `lo0` alias job. Login Items shows it as `sh` until the menu-bar app in section 14 is installed and the plist names that app in `AssociatedBundleIdentifiers` |
+| Whalias.app and the `whalias` command | The Mac, as the logged-in user. The command is `/usr/local/bin/whalias`, installed by the app | The app is the macOS install. First launch writes the config, the DNS registration, the tunnel helper, the controller, and the public CA in the System keychain, and installs the command. The command lists names, opens one, and uninstalls. There is no `whalias doctor`. The Linux host app, when that product is built, creates its networks and trusts the root certificate. The Windows tray app does the same, from an MSI. The Windows tunnel is not decided |
+| macOS tunnel helper | The Mac, root, under launchd | A shell script, label `dev.whalias.tunnel`. Runs `wireguard-go -f utun` with `WG_TUN_NAME_FILE`. Owns the `utun`, the Mac's WireGuard peer, and the one route for `10.254.253.0/24`. `KeepAlive` is absent. Closing the tunnel does not exit the helper. The helper opens it again when the controller is back, or when the app asks through `/var/run/whalias/ctrl`. The app asks for an administrator password only to start or restart the launchd job. Not used on Linux. Not a signed app, and not an `lo0` alias job. The script is `host/macos/helper.sh`. Login Items shows it as Whalias because the plist sets `AssociatedBundleIdentifiers` to `dev.whalias.app` |
 | Controller container (`whalias`) | Docker, with the Docker socket mounted | Watches Docker events, keeps the name table and sticky addresses, answers DNS for `wha.internal`, and runs the local CA. On macOS it is privileged, terminates WireGuard, joins project networks, and DNATs to the current bridge address. It does not create relays. On Linux it also creates and removes relays and manages attachments to the shared network (section 9). The status page is later, not this macOS build |
 | Relay containers (`whalias-<container>`) | Docker, Linux plan: one per container (plus one per scaled service), no socket and no privileges | Linux only. Publish one container's exposed ports on its loopback address, terminate HTTPS on 443, and copy bytes to the container. Not the macOS data path. On macOS, HTTPS is inside the controller (section 10). Windows is not decided; the earlier guess used relays too |
 | `whalias` network on macOS | Docker, one ordinary bridge | The network the controller is created on. Not `--internal`, not `10.250.0.0/16`, and not `whalias-edge`. Docker picks the subnet. It is not `10.254.253.0/24` and not the `/32` tunnel addresses. After every project-network join, the default route returns here |
 | `whalias` network on Linux | Docker, `--internal`, `10.250.0.0/16` | The shared-network alias plan (section 9). Out of this macOS build. Every container joins it, carrying its `wha.internal` names as aliases. Relays reach their targets over it. This is also the Linux host path's internal network, not a replacement for loopback addresses |
 | `whalias-edge` network | Docker, an ordinary bridge, Linux | Relays and the controller join it, because Docker does not publish ports for a container attached only to an `--internal` network. Not used on macOS. Windows is not decided |
 | Docker Desktop extension | Docker Desktop on macOS and Windows (and Linux, where Docker Desktop is used) | Later. Not this macOS build. A tab listing names, with Open and Copy. It does not install or run the macOS tunnel helper. The Mac window is the health view |
-| Menu-bar management app | The logged-in user's session on macOS. A Windows tray app is later. Linux uses the CLI | Decided 25 November 2026. Not started. Shows Docker, the controller, the tunnel, and names, and runs the management actions in section 14. Quitting it leaves the helper and the controller running. The plan is [docs/host-app.md](docs/host-app.md) |
+| Menu-bar management app | The logged-in user's session on macOS. A Windows tray app is later. Linux uses the CLI | Built in `app/macos`. Shows Docker, the controller, the tunnel, and names, and runs the management actions in section 14. Quitting it leaves the helper and the controller running. The plan is [docs/host-app.md](docs/host-app.md) |
 
 ### Data path from the host
 
@@ -341,7 +352,7 @@ WireGuard UDP to 127.0.0.1:<published port>
   ▼
 controller (privileged, wg0 at 10.254.254.2/32)
   │  DNAT to the container's current bridge address
-  │  TCP 443, when the probe says so, redirects to 127.0.0.1:8443 first
+  │  TCP 443, when the probe says so, redirects to 10.254.254.2:8443 first
   ▼
 db container, on the project network Whalias joined
      the process's own port; nothing publishes that port on the Mac
@@ -408,7 +419,8 @@ winner stops, the name moves to the loser.
 | --- | --- |
 | `dev.whalias.domains` | Extra names for the container |
 | `dev.whalias.ports` | Linux: extra TCP ports for the relay to publish, for ports the image does not `EXPOSE`. On macOS the tunnel does not consult this label. DNAT reaches the port the process listens on, without `EXPOSE` and without a publish |
-| `dev.whalias.http-port` | The port the HTTPS proxy forwards to, when there is a proxy, overriding the automatic choice |
+| `dev.whalias.http-port` | On macOS, a port from 1 to 65535 other than 443. If that port accepts, TCP 443 on the stable address is redirected. The container's `wha.internal` names are terminated with the Whalias certificate and proxied as cleartext HTTP to that port, even when TCP 443 on the bridge also accepts. Any other TLS server name on that address, including a handshake with no server name, is passed through to the container's certificate when 443 accepts. If the labeled port does not accept, there is no proxy and no pass-through. An empty label, a label that is not a port, or 443 keeps pure DNAT pass-through when TCP 443 accepts, and the proxy is not involved. On Linux the relay still uses this as the HTTP port when 443 is not exposed |
+| `dev.whalias.upstream` | On macOS, the exact value `h2c` makes the terminating proxy speak cleartext HTTP/2 to that container's HTTP port, with no fallback to HTTP/1.1. Absent, empty, or any other value keeps that hop on HTTP/1.1. The TLS splice to the container's own 443 is unchanged. The browser-facing TLS connection stays HTTP/2 either way |
 | `dev.whalias.attach=false` | Linux shared-network plan (section 9): don't attach this container to the `whalias` network. Out of this macOS build. The macOS controller still joins project networks for the tunnel |
 | `dev.whalias.role` | Marks Whalias's own objects so the event watcher ignores them. `controller` and `network` apply on macOS. `relay` is the Linux relay. macOS does not create relay containers. The helper is a host script, not a container role. This is not a Windows role set |
 
@@ -421,10 +433,13 @@ name otherwise. One stable address in `10.254.253.0/24` per identity. It is neve
 address. `WHALIAS_BLOCK` is not the Mac pool. On Linux the identity is project, service and replica
 number for a compose container, project and service for a scaled service's own address, and the
 container name otherwise, allocated from `WHALIAS_BLOCK` (default `127.87.0.0/24`). Windows is not
-decided. The table lives in the controller's `whalias-data` volume. Addresses are freed after an
-identity has been absent for 30 days (the `WHALIAS_RETENTION_DAYS` setting). When the pool is full,
-the controller says so in its log and in the window, rather than reusing an address that is
-still remembered. The status page that would also say so is later.
+decided. The table lives in the controller's `whalias-data` volume. An address is freed once its
+identity has had no container for 180 days, and its names stop resolving. A stopped container still
+counts as present. The time is fixed, not a setting. A table written before this rule existed starts
+the clock when the new controller first runs, so an upgrade frees nothing at once. When the pool is
+full, a new identity takes the address of the identity that has been gone the longest, and the
+controller logs the move. When every address belongs to an existing container, the new identity
+gets no address and the controller logs the error. The status page that would also say so is later.
 
 ### Which ports
 
@@ -612,7 +627,7 @@ docker run -d --name whalias --restart=always \
   ghcr.io/whalias/whalias@sha256:<digest> controller
 ```
 
-On macOS the app runs the first command. On Linux the setup script runs the second. Nobody types
+On macOS the app runs the first command. On Linux the host app runs the second. Nobody types
 either. Windows is not decided. The earlier
 guess, left as written, is that the published DNS port is 53 instead of 5387 (section 8).
 
@@ -629,7 +644,7 @@ guess, left as written, is that the published DNS port is 53 instead of 5387 (se
   rather than a host loopback address that would point back at itself. On Linux it checks that both
   networks exist and recreates any that are missing. Windows is not decided.
 - **`whalias-data` volume:** the CA's private key and the address table. Losing it means a new
-  root. On macOS the app's next launch trusts the new public certificate. On Linux the setup script
+  root. On macOS the app's next launch trusts the new public certificate. On Linux the host app
   trusts it again. Settings are not kept here (see *Settings*).
 - **DNS.** The port number is 5387 on macOS and on Linux (`WHALIAS_DNS_PORT`). On macOS the
   process listens on 5387 and the publish is `127.0.0.1:5387`, TCP and UDP, which is where
@@ -656,7 +671,6 @@ host-side setup that only the script can change with admin rights.
 | `WHALIAS_DNS_PORT` | `5387` | DNS registration on macOS and Linux. On macOS the nameserver address is `127.0.0.1`, not `127.87.0.1`. Windows port 53 is an undecided guess, left as written in section 8 |
 | `WHALIAS_SUBNET` | `10.250.0.0/16` | Linux shared-network recreation (section 9), so every Linux attachment is redone. Not the macOS stable subnet, and not merged with `10.254.253.0/24` or the `/32` tunnel addresses. On macOS, Docker picks the `whalias` bridge subnet |
 | `WHALIAS_ATTACH` | `all`, or a comma-separated list of compose projects | Nothing |
-| `WHALIAS_RETENTION_DAYS` | `30` | Nothing |
 
 `whalias config get` prints them. `whalias config set KEY=value` validates the value, writes the file,
 redoes the host-side setup that the setting affects (asking for admin rights if it needs them), and
@@ -707,7 +721,7 @@ name for at least 75 seconds. On macOS the stable address is published before lo
 is never the bridge address. The one-second minimum remains the responder value. It is not a
 two-second Mac gate.
 
-The Mac app, or the Linux setup script, registers it for `wha.internal` once:
+The Mac app, or the Linux host app, registers it for `wha.internal` once:
 
 | OS | Registration |
 | --- | --- |
@@ -859,20 +873,31 @@ certificates avoid the question entirely. The CA stays name-constrained to `wha.
 
 ### Where 443 goes
 
-On macOS the probe connects to the bridge address on TCP 443. It does not ask whether the port is
-exposed.
+On macOS the probe does not ask whether a port is exposed.
 
-- A successful TCP connect means pass-through. The client sees the container's certificate. No
-  redirect is installed.
-- Otherwise, if `dev.whalias.http-port` is a port, the probe tries that port. Else it tries 80,
-  8080, 3000, 5000, and 8000, in that order. The first successful TCP connect means a proxy: the
-  controller redirects TCP 443 to `127.0.0.1:8443` before the DNAT, presents the Whalias
-  certificate for that name, and forwards plain HTTP to the bridge address on that port.
-- If none of those ports accept, there is no proxy. No listener is invented.
+- When `dev.whalias.http-port` is a port from 1 to 65535 other than 443, the probe tries that port
+  on the bridge address first, even if TCP 443 accepts. A successful TCP connect means the
+  controller redirects TCP 443 before the DNAT. For a `wha.internal` name of that container it
+  presents the Whalias certificate and forwards to the labeled port. That hop is cleartext
+  HTTP/1.1 unless `dev.whalias.upstream` is exactly `h2c`, which speaks cleartext HTTP/2 and does
+  not fall back to HTTP/1.1. The browser-facing TLS connection stays HTTP/2 either way. That handshake is
+  not replayed to the container. If TCP 443 on the bridge also accepts, any other server name,
+  including a handshake with no server name, is spliced through to the container's certificate.
+  If TCP 443 on the bridge did not accept, that connection is closed. The redirect stays per
+  stable address. It is not chosen from `/etc/hosts`. If the labeled port does not accept, there
+  is no proxy and no pass-through. The probe does not use 443 and does not try 80, 8080, 3000,
+  5000, or 8000.
+- Otherwise the label is empty, not a port, or 443. The probe connects to the bridge address on
+  TCP 443. A successful TCP connect means pass-through. The client sees the container's
+  certificate. No redirect is installed. A label of 443 when that connect fails is not a proxy,
+  and the probe does not try another port. When the label is empty or not a port and 443 is
+  closed, the probe tries 80, 8080, 3000, 5000, and 8000, in that order. The first successful TCP
+  connect means a proxy, as above, forwarding to the port that accepted. If none of those ports
+  accept, there is no proxy. No listener is invented.
 - UDP 443 is not redirected. The proxy does not handle UDP.
 - TCP port 80 is not a separate redirect and not a root bind. DNAT delivers it to the port the
   process listens on.
-- HTTP/2, WebSockets and gRPC pass through the proxy when a proxy exists.
+- WebSockets pass through the proxy when a proxy exists. gRPC needs `dev.whalias.upstream=h2c` on that container so the hop speaks cleartext HTTP/2. The TLS splice to a container's own 443 does not use this label.
 
 On Linux the relay still decides from the expose list: if the container exposes 443, the relay
 passes TLS through; otherwise it terminates and forwards to `dev.whalias.http-port` or the first of
@@ -883,7 +908,7 @@ and no 80. Whenever Linux publishes 443, it publishes 80 too (section 6). Window
 
 The app reads the root from the controller and saves it as `ca.pem` beside the config file. On
 macOS, first launch adds that public certificate to the System keychain as a trusted root. On Linux
-the setup script installs the file into the stores below.
+the host app installs the file into the stores below.
 
 | Store | How |
 | --- | --- |
@@ -909,18 +934,20 @@ needed for the first version.
 `brew install --cask whalias/tap/whalias`. There is no setup script and no `curl | sh`. The first
 launch is the setup. The plan is [docs/host-app.md](docs/host-app.md).
 
-**Linux:** `curl -fsSL https://whalias.dev/install.sh | sh` remains the Linux plan. It is not the
-Mac install.
+**Linux:** the install is that platform's host app, when Linux is built. There is no `install.sh`.
+It is not the Mac install.
 
-**Windows:** the tray app is the install, from a GitHub release or winget, the same shape as the
-Mac app. There is no `install.ps1` in that product. The checklist is
+**Windows:** the tray app is the install, from an MSI on a GitHub release or from winget, the same
+shape as the Mac app. There is no `install.ps1` in that product. The checklist is
 [docs/windows-release.md](docs/windows-release.md). The tunnel spikes have not been run, so the
 older loopback sentences in this document are still guesses, not that install.
 
 On macOS, the first launch:
 
 1. Checks that Docker is running through the user's `docker` client and the current context. It
-   does not look for `/Applications/Docker.app`.
+   does not look inside `/Applications/Docker.app` for a client. When the client is present and
+   the engine is down, a later launch opens Docker.app, or OrbStack.app when the recorded socket
+   path contains `orbstack`.
 2. Writes the config file with the defaults, or keeps the existing one (section 7, *Settings*).
    The image source defaults to Docker Hub.
 3. Installs `/Library/LaunchDaemons/dev.whalias.tunnel.plist`, with
@@ -946,17 +973,21 @@ On macOS, the first launch:
 It asks for the admin password once. A later launch repairs a missing piece and does not repeat the
 setup. It does not install a Docker Desktop extension.
 
-On Linux, the setup script still creates both networks, starts the controller, trusts the CA, and
-installs the `whalias` command. Windows is not decided.
+On Linux, the host app creates both networks, starts the controller, trusts the CA, and
+installs the `whalias` command. On Windows the tray app does that work. The Windows tunnel is not
+decided.
 
 ### Daily use
 
 Nothing changes in the projects. `docker compose up` as usual, and names appear within a second.
 
 - `https://web.myproject.wha.internal` is the tunnel plus HTTPS inside the controller (sections 3
-  and 10). The name resolves to the stable address. If TCP 443 on the bridge accepts, the client
-  sees the container's certificate. Otherwise, when a proxy exists, the client sees the Whalias
-  certificate. Safari and Chrome trust it after first launch has installed the CA. It is not a root
+  and 10). The name resolves to the stable address. When `dev.whalias.http-port` names a port other
+  than 443 that accepts, the Whalias name is proxied and the client sees the Whalias certificate,
+  even if TCP 443 on the bridge also accepts. Another TLS name on that address is passed through
+  only when 443 accepts. With no label, a label that is not a port, or a label of 443, an accepting
+  TCP 443 shows the container's certificate. Otherwise, when a proxy exists, the client sees the
+  Whalias certificate. Safari and Chrome trust it after first launch has installed the CA. It is not a root
   bind of the container's address, and spike 20 is not how the Mac serves it. A container does not
   have to avoid publishing 443.
 - `psql -h db.myproject.wha.internal -p 5432` reaches that project's database, while
@@ -978,7 +1009,7 @@ run `docker exec` into it. `uninstall` acts on the host.
 
 | Command | Does |
 | --- | --- |
-| `whalias ls` | Lists names and addresses. On Linux, also ports, including skipped ports. On macOS, the stable address and the current DNAT destination. `--json` includes the probe result as `http://…`, `https://…`, or no link |
+| `whalias ls` | Lists names and addresses. On Linux, also ports, including skipped ports. On macOS, the stable address and the current DNAT destination. `--json` uses `https://<name>` with no port when there is a link, and omits `url` otherwise. `certificate` is `container` or `whalias`, or omitted with the link. There is no `http://` Open URL |
 | `whalias open web.myproject` | Opens the URL in the browser. Opening the status page with no name is later, with that page, and is not this macOS build |
 | `whalias uninstall` | Removes Whalias. On macOS this is the same cleanup as the window's Uninstall |
 
@@ -998,18 +1029,17 @@ release names and recreates the controller. The local-build setting keeps buildi
 repository instead. The controller reconciles DNAT, project-network joins, and DNS. It does not
 recreate relays, because macOS has none.
 
-On Linux, when that install exists, an update still starts from the script: `brew upgrade` when
-Homebrew installed it, otherwise a new `install.sh` checked against the published SHA-256. The new
-script's install pulls the new digest and recreates the controller, and the new controller
-recreates every relay. That Linux path is not the Mac install.
+On Linux, when that install exists, an update is a new copy of that host app. The new app pulls
+the new digest and recreates the controller, and the new controller recreates every relay. That
+Linux path is not the Mac install.
 
 On Linux, relays and the controller speak a versioned protocol (the internal API's `/api/v1/` paths
 and the relay token), so an old relay keeps working against a new controller for the few seconds
 until it is replaced. A change that breaks `v1` gets `v2`, and the controller serves both for at
 least one release. That protocol is not this macOS build.
 
-On macOS the app owns install, the health view, and uninstall. Linux, when it is built, keeps its
-own install script. There is no `doctor` command on either.
+On macOS the app owns install, the health view, and uninstall. Linux, when it is built, uses its
+own host app. There is no `doctor` command on either. There is no `install.sh`.
 
 ### The status page
 
@@ -1031,7 +1061,7 @@ whalias/extension`. A Whalias tab in Docker Desktop:
 - A health panel for the resolver registration and the root trust. The Mac window is that view
   for this product. Docker Desktop extensions can ship executables that Docker Desktop runs on the
   host for them.
-- When Whalias is not set up, the setup command for the user's OS to copy, because the extension
+- When Whalias is not set up, the install for the user's OS, a DMG on macOS or an MSI on Windows, because the extension
   cannot make admin-level changes itself. It does not install or run the macOS tunnel helper.
 
 ### Uninstalling
@@ -1180,19 +1210,19 @@ certificates. Those users need IT to allow it, or to follow the manual instructi
 
 Chosen on 19 November 2026 over .NET Native AOT. Go has every part ready-made, including the DNS
 responder, builds one static binary for `scratch` without a musl toolchain, and is what most Docker
-tooling is written in. On Linux, trust-store installation is not Go: the setup script uses that
-OS's own tools. On macOS this build the script does not add the CA to the System keychain.
+tooling is written in. On Linux, trust-store installation is not Go: the host app uses that
+OS's own tools. On macOS this build the helper script does not add the CA to the System keychain.
 
 | Part | Go |
 | --- | --- |
 | Docker API | The official Docker client (`github.com/docker/docker/client`) over the mounted Unix socket |
 | Relaying | Linux: `net`. Not the macOS data path |
-| HTTPS termination | On macOS, in the controller: `crypto/tls`, plain HTTP to the bridge port. On Linux, the same libraries inside relays |
+| HTTPS termination | On macOS, in the controller: `crypto/tls`, cleartext HTTP/1.1 to the bridge port, or cleartext HTTP/2 when `dev.whalias.upstream` is `h2c`. On Linux, the same libraries inside relays |
 | Certificates | `crypto/x509`. Name-constrained to `wha.internal` |
 | DNS responder | `miekg/dns` |
 | Status page and internal API | Later. On Linux, `net/http` and `html/template`. Not this macOS build |
 | Image | `CGO_ENABLED=0` static build, `linux/arm64` and `linux/amd64`. This macOS build's image also includes `iproute2`, `iptables`, and `wireguard-tools`, and the container is privileged. Tag `whalias:local` |
-| Setup and `whalias` command | POSIX `sh` on macOS and Linux, and PowerShell on Windows (Windows not decided). The macOS helper is a shell script under `scripts/macos/`, not a Go binary this repository signs |
+| Host setup | The host app. A DMG on macOS, an MSI on Windows. The macOS tunnel helper is `host/macos/helper.sh`, copied into the app. It is not a Go binary this repository signs |
 
 ### Repository layout
 
@@ -1203,22 +1233,21 @@ it.
 whalias/
   cmd/whalias/          container binary: controller, ls, ca, version. relay is the Linux subcommand
   internal/             controller, dns, ca, proxy, names, docker. relay and the status API are Linux / later
-  scripts/install.sh    Linux setup. Not the macOS product install
-  scripts/macos/        development stand-in for the macOS helper. The app replaces this install
-  scripts/install.ps1   Windows setup guess. Windows is not decided
+  app/macos/            Whalias.app: window, setup, and the bundled helper
+  host/macos/           helper.sh, the LaunchDaemon plist, and the WireGuard build
   extension/            Docker Desktop extension. Later, not this build
-  site/                 whalias.dev. Later, not this build
+  site/                 whalias.dev. Placeholder page, deployed to Cloudflare Pages
   test/e2e/             end-to-end tests against a real Docker engine
   Dockerfile
-  .github/workflows/    CI and the release workflow
+  .github/workflows/    CI, the site deploy, and the release workflow
 ```
 
 Spike scripts and their logs stay in `local-history/` on the machine that ran them. That folder is not published.
 
-`scripts/install.sh` is the Linux setup, when Linux is built. The macOS product install is
-Whalias.app. `scripts/macos/` is the development helper on this machine, not the release. `extension/`
-and `site/` stay in the tree as later work. This build does not produce them, and it does not produce
-a Homebrew cask.
+The macOS product install is Whalias.app, from a DMG or a Homebrew cask. The Windows product install
+is the tray app, from an MSI or winget. There is no `install.sh` and no `install.ps1`.
+`site/` is whalias.dev. `extension/` stays later. This build does not produce the extension,
+and it does not produce a Homebrew cask.
 
 ### Testing
 
@@ -1235,23 +1264,23 @@ a Homebrew cask.
 
 No app signing. This repository does not produce a signed host binary or a signed Mac app.
 
-- **macOS:** launchd runs the helper script in `scripts/macos/`. That script runs Homebrew's
-  `wireguard-go` (`/opt/homebrew/bin/wireguard-go -f utun`). It does not run `/sbin/ifconfig lo0
-  alias`. The only `ifconfig` in the helper destroys the `utun` on teardown. The setup script is
-  text. Gatekeeper does not inspect it. No Apple Developer ID or notarization. A Background Items
+- **macOS:** launchd runs `host/macos/helper.sh` after the app installs it. The app bundles
+  `wireguard-go` and `wg`. The helper uses the first pair that meets the snapshot floor:
+  `/opt/homebrew/bin`, then `/usr/local/bin`, then `/usr/local/libexec/whalias`. It runs
+  `wireguard-go -f utun`. It does not run `/sbin/ifconfig lo0 alias`. The helper is text.
+  Gatekeeper does not inspect it. No Apple Developer ID or notarization. A Background Items
   notification can still appear for the LaunchDaemon. The helper is not the `lo0` job from spike 16.
-- **Windows:** `irm … | iex` runs the script's text in memory. PowerShell's execution policy applies to
-  script files, not to this, and SmartScreen checks downloaded executables, which this is not. The
-  saved copy runs through `whalias.cmd` with `-ExecutionPolicy Bypass` for that process only. No
-  code-signing certificate.
+- **Windows:** the install is an unsigned MSI. SmartScreen checks that downloaded installer.
+  Windows 11 with Smart App Control turned on can refuse an unsigned app. No Authenticode
+  certificate yet.
 
 What is still signed or protected:
 
 - **The image,** signed in CI (cosign keyless signing from GitHub Actions) and pinned by digest in each
-  release of the scripts, so a compromised registry cannot swap the controller.
-- **The scripts,** with SHA-256 checksums published beside them for anyone who downloads before running.
-  `curl | sh` trusts whalias.dev's TLS and the Cloudflare and GitHub accounts behind it, so both
-  accounts use two-factor authentication.
+  host-app release, so a compromised registry cannot swap the controller.
+- **The installers,** the macOS DMG and the Windows MSI, with SHA-256 checksums on the GitHub
+  release. There is no setup script on whalias.dev. The GitHub and Cloudflare accounts behind the
+  releases and the site use two-factor authentication.
 - **The extension image** on Docker Hub, reviewed by Docker if listed in the marketplace.
 
 The helper stays a script. This build still runs Homebrew's `wireguard-go` and `wg` from
@@ -1269,7 +1298,7 @@ cannot see the Docker socket or install the LaunchDaemon. The rejected data-plan
 One workflow in the `whalias` GitHub organization publishes everything from one tagged commit:
 
 - the image to `ghcr.io/whalias/whalias` and `docker.io/whalias/whalias`, signed;
-- `install.sh` and `install.ps1`, with the new digest written in, and their checksums to whalias.dev;
+- the macOS DMG and the Windows MSI, with their checksums, on the GitHub release;
 - the formula update to `whalias/homebrew-tap`;
 - the extension image to `docker.io/whalias/extension`.
 
@@ -1287,8 +1316,10 @@ to 8 stay as later order.
    `10.254.253.0/24`, DNAT, and DNS published before lookup. No relay containers. Setup installs the
    launchd helper, not a loopback block.
    *Done when, on the Mac:* a name resolves to its stable address; an HTTP body comes back through
-   the tunnel; a container that accepts TCP 443 shows its own certificate and one that does not
-   shows the Whalias certificate; recreate keeps the name and the address; stopping the controller
+   the tunnel; a Whalias name whose `dev.whalias.http-port` accepts shows the Whalias certificate;
+   with no such label, a container that accepts TCP 443 shows its own certificate and one that does
+   not shows the Whalias certificate; another TLS name on a proxied address is passed through only
+   when 443 accepts; recreate keeps the name and the address; stopping the controller
    makes the helper remove the route and destroy the `utun`. Reaching `127.87.0.x` is not the check.
 2. **Container-to-container names.** Out of this macOS build. Not a gate for the Mac product. Left
    in the long-range order for the Linux shared-network plan: opt-out, `WHALIAS_ATTACH`, and the
@@ -1303,21 +1334,25 @@ to 8 stay as later order.
    *Done when:* `dscacheutil -q host -a name db.myproject.wha.internal` returns the stable address,
    and `psql -h db.myproject.wha.internal` reaches the database through the tunnel. A lookup outside
    `wha.internal` is unaffected.
-4. **HTTPS inside the controller.** The CA, name-constrained to `wha.internal`. Pass-through when
-   TCP 443 accepts. Otherwise the Whalias certificate and plain HTTP to the probed port. No
-   privileged-port helper. This build does not add the CA to the System keychain.
+4. **HTTPS inside the controller.** The CA, name-constrained to `wha.internal`. A set
+   `dev.whalias.http-port` that accepts proxies the Whalias name even when TCP 443 accepts. Another
+   TLS name on that address is passed through only when 443 accepts. With no label, a label that is
+   not a port, or 443, pass-through when TCP 443 accepts; otherwise the Whalias certificate and
+   cleartext HTTP to the probed port. `dev.whalias.upstream=h2c` makes that hop cleartext HTTP/2.
+   No privileged-port helper. This build does not add the CA to the System keychain.
    *Done when:* `curl --cacert` with the local CA file succeeds against a proxied name and shows the
-   Whalias certificate, a container that accepts TCP 443 shows its own certificate, and a container
-   with no HTTP port gets no proxy. Nothing asks for a root bind of 80 and 443.
+   Whalias certificate, a container that accepts TCP 443 with no HTTP-port label shows its own
+   certificate, another TLS name on a proxied address is passed through only when 443 accepts, and a
+   container with no HTTP port gets no proxy. Nothing asks for a root bind of 80 and 443.
 5. **The `whalias` command the app installs:** `ls`, `open`, and `uninstall`. There is no `doctor`.
    The window is the health view. The status page is later, not part of this step.
    *Done when:* uninstall leaves no `dev.whalias.tunnel` job, no resolver file, no route for
    `10.254.253.0/24`, no helper `utun`, no `whalias` command, and no Whalias CA trust in the System
    keychain. When Docker answers, the controller, the `whalias` bridge, and the volume are gone too.
 6. **Linux and Windows, later.** Not this build. Linux stays on loopback. Windows is not decided.
-   The earlier text, left as written: correct the best-guess paths of `install.sh` and `install.ps1`
-   on real machines, finish the Linux end-to-end tests in CI, and run the manual checklist on
-   Windows 11.
+   Each platform's host app is the install: a DMG on macOS, an MSI on Windows. There is no
+   `install.sh` and no `install.ps1`. Finish the Linux end-to-end tests in CI, and run the manual
+   checklist on Windows 11.
 7. **Publishing, later:** the Homebrew cask, the GitHub release DMG, the Docker Hub image, and
    image signing. Not this build.
 8. **The Docker Desktop extension.** Later. Not this build. It does not install the tunnel helper.
@@ -1338,20 +1373,23 @@ There is no setup script. The first launch asks for an administrator password on
 helper, the login item, the controller, the public CA in the System keychain, and
 `/usr/local/bin/whalias`. The image defaults to `docker.io/whalias/whalias` at the digest that
 release names. A setting builds the controller from a cloned repository instead. The app uses the
-user's `docker` client and the current context. It does not look for `/Applications/Docker.app`.
+user's `docker` client and the current context. It does not look inside `/Applications/Docker.app`
+for a client. When the engine is down, a later launch opens Docker.app or OrbStack.app to start it.
 
 The app is a window with a Dock icon and a menu-bar icon. Closing the window hides it in the menu
 bar. It runs as the logged-in user. It shows whether Docker, the controller container, and the
 tunnel are up, lists `*.wha.internal` names, and opens a browser only when the controller's HTTP
 probe has a target. That window is the health view. There is no `whalias doctor`.
 
-Docker actions use the user's Docker socket: create, start, stop, and recreate the controller, pull
-or rebuild the controller image, and start, stop, or restart app containers Whalias already lists.
-Compose still defines those app containers. First launch creates the controller, the `whalias`
-bridge, and the `whalias-data` volume. It does not create the person's app containers. Tunnel
-actions ask for an administrator password and then call the root helper: restart
-`dev.whalias.tunnel`, and install or remove the LaunchDaemon, `/etc/resolver/wha.internal`, and the
-route. First launch adds the public certificate to the System keychain. The window can install it
+Docker actions use the user's Docker socket: create, start, stop, and recreate the controller, and
+pull or rebuild the controller image. The window does not start or stop the person's other
+containers. Compose still defines those app containers. First launch creates the controller, the `whalias`
+bridge, and the `whalias-data` volume. It does not create the person's app containers. The running
+helper starts, stops, and restarts the WireGuard tunnel when the app asks. That does not ask for
+a password. Starting or restarting the launchd job, and installing or removing the LaunchDaemon,
+`/etc/resolver/wha.internal`, and the public CA trust, still ask for an administrator password.
+
+First launch adds the public certificate to the System keychain. The window can install it
 again or remove it and its trust setting. The private key stays in the controller volume. Firefox
 keeps its own store.
 
@@ -1367,7 +1405,8 @@ records the gap until the next boot, and what stays behind when Docker is down.
 Linux stays a CLI: `whalias ls` with full URLs, and `whalias open`. There is no `doctor` command.
 systemd is the service manager on Ubuntu, Debian, Fedora, RHEL, and Arch. Native Engine does not
 need a resident host process. Docker Desktop on Linux gets a system unit for the host WireGuard
-helper, the same role as `dev.whalias.tunnel`. A Linux tray icon is out of this plan.
+helper, the same role as `dev.whalias.tunnel`. A Linux tray icon is out of this plan. The
+checklist is [docs/linux-release.md](docs/linux-release.md).
 
 Windows mirrors the Mac install. The tray app is the product, from a GitHub release or winget.
 First launch installs a service for the tunnel, the NRPT rule, the controller, the CA, and the
@@ -1380,10 +1419,11 @@ The Apple Developer Program ($99 USD per year, Developer ID and notarization inc
 a download should open without that Settings step. The Mac App Store and the Enterprise program
 are out.
 
-The window reads one snapshot: Docker, the controller, the tunnel, and the controller's name list
-including the probe result as `http://…`, `https://…`, or no link. `whalias ls --json` prints that
-name list. The snapshot and the Mac window are the implementation. The Windows tray waits until
-the tunnel is a service.
+The window reads one snapshot: Docker, the controller, the tunnel, and the controller's name list.
+A name with a probe target has `https://<name>` and no port. `certificate` is `container` or
+`whalias`. A name with no target omits `url` and `certificate`. There is no `http://` Open URL.
+`whalias ls --json` prints that name list. The snapshot and the Mac window are the implementation.
+The Windows tray waits until the tunnel is a service.
 
 ### Login Items name
 
@@ -1476,7 +1516,7 @@ connections, and running where Enhanced Container Isolation forbids socket mount
 ### If the data-plane app ever comes back
 
 Reuse rather than rebuild: run the controller's code on the host instead of in a container, listen on
-the loopback addresses directly instead of through relays, and reuse the setup script for every
+the loopback addresses directly instead of through relays, and reuse the host app's first launch for every
 admin-level step, so the app itself needs no privileged service. It would be a second way to run the
 same core, mutually exclusive with the containers-only way, and would bring signing back. The
 menu-bar app decided on 25 November 2026 is not this return. The container and the helper stay the
@@ -1601,9 +1641,8 @@ are not a decision to use the tunnel, and they are not a decision to drop loopba
   namespace alone already matches the bare domain.
 - Items 1, 2 (`http.sys`), 4, 5, 7, 9 and 14 (Edge, Chrome, Firefox's enterprise-roots default).
 - Port 5432 or similar inside a Hyper-V or WSL reserved port range.
-- `irm | iex` under the default execution policy, what Windows Defender makes of a script that adds a
-  root certificate and an NRPT rule, and the `whalias.cmd` launcher's `-ExecutionPolicy Bypass` where
-  Group Policy sets the execution policy.
+- An unsigned MSI under SmartScreen and Smart App Control, and what Windows Defender makes of an
+  installer that adds a root certificate and an NRPT rule.
 
 ### Extension, before build step 8
 
@@ -1619,7 +1658,7 @@ Resolved on 19 November 2026:
 | Attach every container by default, or only chosen projects? | Every container; opt out by label or limit with `WHALIAS_ATTACH` | Section 12 |
 | Should a health check turn on the hosts-file fallback itself? | No. Resolved again on 25 November 2026: there is no `whalias doctor`. The window offers the switch and leaves it off | Section 11, section 14 |
 | Port 80: redirect, or forward to the container's 80? | Linux: forward when the container exposes 80, otherwise redirect. One rule, no setting. On macOS, port 80 is not a host bind. DNAT delivers it. A proxy exists only when section 10's probe finds an HTTP port, and the only redirect is TCP 443 | Sections 6, 10 |
-| How long does an absent name keep its address? | 30 days, `WHALIAS_RETENTION_DAYS` | Section 5 |
+| How long does an absent name keep its address? | 180 days with no container, fixed. A full pool reuses the longest-gone address first | Section 5 |
 | Is a 252-address block enough? | Yes for now, with one address per container. Configurable | Section 12 |
 | Does the client-address rewrite need PROXY protocol soon? | No. Postponed to *Later* | Section 13 |
 
@@ -1652,10 +1691,9 @@ at a time. `*.orb.local` stays OrbStack's own names. `*.wha.internal` is Whalias
 can run Whalias. The install is still aimed at people whose engine does not already publish
 container domains.
 
-The scripts in `scripts/macos/` still call
-`/Applications/Docker.app/Contents/Resources/bin/docker` and `context inspect desktop-linux`. Those
-scripts are the development stand-in. The product install is the app, and the app does not use that
-path. The `whalias` container runs on one engine at a time: both engines would publish
+The product install is the app. It uses the user's `docker` client and the current context, and it
+does not call `/Applications/Docker.app/Contents/Resources/bin/docker` or `context inspect
+desktop-linux`. The `whalias` container runs on one engine at a time: both engines would publish
 `127.0.0.1:5387`, and the helper installs one route. Other OrbStack containers stayed up through
 this run.
 
@@ -1675,7 +1713,7 @@ Made on 19 November 2026, after a review of this document.
 | Windows data path | Not decided. Earlier loopback guesses are left in the text. Not converted to the tunnel | Sections 3, 8, 15 |
 | macOS privileged ports | Superseded on macOS by the tunnel. The spike record stands: Docker Desktop 4.99.0's publish binds `*:80` and `*:443`, and a root bind of one alias blocks a later wildcard publish. That bind is not the macOS product | Sections 6, 11, 12 |
 | Bootstrap | On macOS, one ordinary bridge named `whalias`, not `--internal`, not `10.250.0.0/16`, not `whalias-edge`. On Linux, both networks, and the controller joins `whalias` with the alias `wha.internal` | Section 7 |
-| HTTPS port choice | On macOS, pass the handshake through when TCP 443 accepts; otherwise proxy to `dev.whalias.http-port` or the first of 80, 8080, 3000, 5000, 8000 that accepts; if none accept, no proxy. On Linux, the relay uses the expose list: the label, else the first of those ports that is exposed, else no 443 | Section 10 |
+| HTTPS port choice | On macOS, a `dev.whalias.http-port` other than 443 is tried first: if it accepts, proxy the container's `wha.internal` names to it even when TCP 443 accepts, and splice any other server name to the container's 443 when 443 accepts; if it does not accept, no proxy and no pass-through. With no label, a label that is not a port, or 443, pass the handshake through when TCP 443 accepts; otherwise, unless the label is 443, proxy to the first of 80, 8080, 3000, 5000, 8000 that accepts; if none accept, no proxy. The proxied hop is cleartext HTTP/1.1, or cleartext HTTP/2 with no fallback when `dev.whalias.upstream` is exactly `h2c`; the splice to the container's 443 does not use that label. On Linux, the relay uses the expose list: the label, else the first of those ports that is exposed, else no 443 | Section 10 |
 | Name collisions | Reserved, then labels, then compose services, then container names; first started wins a tie | Section 5 |
 | Settings | A host `config.env` passed with `--env-file`; `whalias config get` and `set` | Section 7 |
 | Controller interface | `docker exec` subcommands printing versioned JSON, plus an internal HTTP API on port 8087 | Section 7 |

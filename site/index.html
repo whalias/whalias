@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Container domains &amp; trusted HTTPS for Docker — Whalias</title>
+  <meta name="description" content="Whalias gives each Docker container on your Mac a .wha.internal name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once. Open source.">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('whalias-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+      try {
+        var OS_KEY = 'whalias-os';
+        var NAME_PREFIX = 'whalias:';
+        var VALID_OS = { macos: true, linux: true, windows: true };
+        var now = Date.now();
+        var os = '';
+        var hash = '';
+        try {
+          hash = String(location.hash || '').replace(/^#/, '');
+          hash = decodeURIComponent(hash);
+        } catch (e) {}
+        if (VALID_OS[hash] === true) {
+          os = hash;
+          var json = JSON.stringify({ os: os, exp: now + 64800000 });
+          try { localStorage.setItem(OS_KEY, json); } catch (e) {}
+          try { sessionStorage.setItem(OS_KEY, json); } catch (e) {}
+          try {
+            if (!window.name || window.name.indexOf(NAME_PREFIX) === 0) {
+              window.name = NAME_PREFIX + json;
+            }
+          } catch (e) {}
+        } else {
+          var raws = [];
+          try { raws.push(localStorage.getItem(OS_KEY)); } catch (e) {}
+          try { raws.push(sessionStorage.getItem(OS_KEY)); } catch (e) {}
+          try {
+            var winName = String(window.name || '');
+            if (winName.indexOf(NAME_PREFIX) === 0) raws.push(winName.slice(NAME_PREFIX.length));
+          } catch (e) {}
+          var best = null;
+          var foundAny = false;
+          for (var i = 0; i < raws.length; i++) {
+            if (!raws[i]) continue;
+            foundAny = true;
+            var pref = null;
+            try { pref = JSON.parse(raws[i]); } catch (e) {}
+            if (pref && VALID_OS[pref.os] === true && typeof pref.exp === 'number' && isFinite(pref.exp) && (!best || pref.exp > best.exp)) {
+              best = pref;
+            }
+          }
+          if (best && now < best.exp) {
+            os = best.os;
+          } else if (foundAny) {
+            try { localStorage.removeItem(OS_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(OS_KEY); } catch (e) {}
+            try {
+              if (String(window.name || '').indexOf(NAME_PREFIX) === 0) window.name = '';
+            } catch (e) {}
+          }
+        }
+        if (!os) {
+          var nav = window.navigator || {};
+          var sources = [];
+          try {
+            if (nav.userAgentData && nav.userAgentData.platform) sources.push(nav.userAgentData.platform);
+          } catch (e) {}
+          sources.push(nav.platform, nav.userAgent);
+          for (var s = 0; s < sources.length && !os; s++) {
+            var platform = String(sources[s] || '');
+            if (!platform) continue;
+            if (/win/i.test(platform)) {
+              os = 'windows';
+            } else if (/mac|iphone|ipad|ipod/i.test(platform)) {
+              os = 'macos';
+            } else if (/linux|x11|cros|chrome ?os|android/i.test(platform)) {
+              os = 'linux';
+            }
+          }
+          if (!os) os = 'macos';
+        }
+        root.setAttribute('data-os', os);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    /* ---------- Landing-only primitives (.lp-*) ---------- */
+    .lp-icons { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+    /* Hero */
+    .lp-hero { padding: 80px 0 76px; }
+    .lp-hero-copy { max-width: 900px; margin: 0 auto; text-align: center; }
+    .lp-hero-copy .hero-title { font-size: clamp(2.4rem, 5.4vw, 4.1rem); margin-bottom: 22px; }
+    .lp-title-accent { color: var(--accent); }
+    .lp-hero-copy .hero-lead { margin: 0 auto; max-width: 66ch; }
+    .lp-hero-copy .hero-actions,
+    .lp-hero-copy .hero-meta { justify-content: center; }
+    .lp-meta-item { display: inline-flex; align-items: center; gap: 6px; }
+    .lp-meta-item svg { color: var(--accent); }
+    .lp-meta-link { font-weight: 600; text-decoration: none; }
+    .lp-meta-link:hover { text-decoration: underline; }
+
+    /* Showcase */
+    .lp-showcase { max-width: 1100px; margin: 56px auto 0; }
+    .lp-showcase .tabs { margin: 0; }
+    .lp-showcase .tab-list { display: flex; width: fit-content; margin: 0 auto 18px; background: var(--bg-elevated); box-shadow: var(--shadow-xs); }
+    .lp-showcase .tab-btn svg { color: var(--accent); }
+    .lp-stage {
+      position: relative;
+      padding: 20px;
+      border-radius: 18px;
+      border: 1px solid var(--border-strong);
+      background:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+        var(--bg-subtle);
+      background-size: 24px 24px, 24px 24px, auto;
+      box-shadow: var(--shadow-lg);
+    }
+    .lp-stage-caption {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 8px 14px; margin: 16px 0 0; font-size: 0.86rem; color: var(--ink-secondary); text-align: center;
+    }
+    .lp-compose-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .lp-compose-grid .code-block { margin: 0; }
+    .lp-compose-grid pre { font-size: 0.8rem; }
+
+    /* Desktop app mock */
+    .lp-app { max-width: 860px; margin: 0 auto; overflow: visible; }
+    .lp-app .window-bar { position: relative; gap: 10px; border-radius: 12px 12px 0 0; }
+    .lp-app-title { font-weight: 650; font-size: 0.86rem; color: var(--ink); }
+    .lp-app-spacer { flex: 1 1 auto; }
+    .lp-status-wrap { position: relative; }
+    .lp-status-pill {
+      display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px;
+      border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-elevated);
+      color: var(--ink); font-family: var(--font-sans); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .lp-status-pill:hover,
+    .lp-status-pill[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .lp-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .lp-popover {
+      position: absolute; top: calc(100% + 10px); right: -8px; z-index: 20; width: 300px; max-width: calc(100vw - 48px);
+      padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--bg-elevated); box-shadow: var(--shadow-lg); text-align: left;
+    }
+    .lp-popover-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; }
+    .lp-popover-row + .lp-popover-row { border-top: 1px solid var(--border); }
+    .lp-popover-label { font-size: 0.86rem; font-weight: 650; color: var(--ink); }
+    .lp-popover-detail { font-size: 0.8rem; line-height: 1.45; color: var(--ink-secondary); }
+    .lp-tool-btn {
+      display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--bg-elevated); color: var(--ink-secondary);
+      font-family: var(--font-sans); font-size: 0.78rem; font-weight: 500;
+    }
+    .lp-names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; padding: 18px; }
+    .lp-group { min-width: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+    .lp-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 0.76rem; font-weight: 600; color: var(--ink-subtle); }
+    .lp-group-head::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .lp-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 0; }
+    .lp-name-row .copy-btn { flex-shrink: 0; padding: 1px 8px; font-size: 0.7rem; }
+    .lp-name {
+      flex: 1 1 auto; min-width: 0; padding: 2px 0; border: 0; background: none; text-align: left; cursor: pointer;
+      font-family: var(--font-mono); font-size: 0.82rem; font-weight: 500; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lp-name.is-link { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    .lp-name.is-link:hover { color: var(--link-hover); }
+    .lp-name.is-selected { background: var(--accent-soft); border-radius: 4px; }
+    .lp-dim { color: var(--ink-muted); }
+    .lp-app-preview {
+      display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 18px;
+      border-top: 1px solid var(--border); background: var(--bg-subtle); border-radius: 0 0 12px 12px;
+      font-size: 0.82rem; color: var(--ink-secondary);
+    }
+    .lp-app-preview svg { color: var(--ok); }
+    .lp-app-preview code { font-size: 0.8rem; }
+
+    /* Terminal */
+    .lp-terminal { max-width: 980px; margin: 0 auto; }
+    .lp-terminal pre { max-height: 540px; font-size: 0.79rem; }
+    .lp-t-out { color: #a9c6d2; }
+    .lp-t-head { color: #7b9aa8; }
+    .lp-t-url { color: #8be9c1; }
+    .lp-t-note { color: #6c8f9e; }
+
+    /* Explorer */
+    .lp-explorer { border-radius: 16px; border: 1px solid var(--border-strong); background: var(--bg-elevated); box-shadow: var(--shadow-md); overflow: hidden; }
+    .lp-mode-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
+    .lp-mode {
+      display: inline-flex; align-items: center; gap: 9px; padding: 8px 15px 8px 8px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--ink-secondary);
+      font-family: var(--font-sans); font-size: 0.875rem; font-weight: 600; cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .lp-mode:hover { color: var(--ink); border-color: var(--accent); }
+    .lp-mode-num {
+      display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent); font-family: var(--font-mono); font-size: 0.74rem; font-weight: 700;
+    }
+    .lp-mode[aria-pressed="true"] { background: var(--btn-primary-bg); color: var(--btn-primary-ink); border-color: transparent; box-shadow: var(--shadow-sm); }
+    .lp-mode[aria-pressed="true"] .lp-mode-num { background: rgba(255, 255, 255, 0.2); color: inherit; }
+    .lp-diagram {
+      padding: 26px 24px 18px;
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .lp-diagram svg { display: block; width: 100%; height: auto; max-width: 100%; }
+    .lp-svg-box { fill: var(--bg-elevated); stroke: var(--border-strong); stroke-width: 1.5; }
+    .lp-svg-h { fill: var(--ink); font-family: var(--font-sans); font-size: 16px; font-weight: 700; }
+    .lp-svg-sub { fill: var(--ink-muted); font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; }
+    .lp-svg-item rect { fill: var(--bg-subtle); stroke: var(--border); stroke-width: 1.2; transition: fill 0.25s ease, stroke 0.25s ease; }
+    .lp-svg-item text { fill: var(--ink-secondary); font-family: var(--font-sans); font-size: 13.5px; font-weight: 600; transition: fill 0.25s ease; }
+    .lp-svg-item .lp-svg-port { font-family: var(--font-mono); font-size: 12.5px; font-weight: 500; fill: var(--ink-muted); }
+    .lp-svg-item circle { fill: var(--ink-muted); transition: fill 0.25s ease; }
+    .lp-svg-item.is-on rect { fill: var(--accent-soft); stroke: var(--accent); }
+    .lp-svg-item.is-on text,
+    .lp-svg-item.is-on .lp-svg-port { fill: var(--accent); }
+    .lp-svg-item.is-on circle { fill: var(--brand-cyan); }
+    .lp-svg-pill { fill: var(--bg-code); stroke: var(--brand-cyan); stroke-width: 1.5; }
+    .lp-svg-name { fill: #e3f6fb; font-family: var(--font-mono); font-size: 15px; font-weight: 600; }
+    .lp-svg-cap { fill: var(--ink-secondary); font-family: var(--font-sans); font-size: 13px; font-weight: 600; }
+    .lp-svg-badge { fill: var(--ok-ink); font-family: var(--font-sans); font-size: 13.5px; font-weight: 700; }
+    .lp-svg-addr { fill: var(--ink-muted); font-family: var(--font-mono); font-size: 12px; }
+    .lp-svg-flow { fill: none; stroke: var(--brand-cyan); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 6 8; animation: lp-flow 1.1s linear infinite; }
+    .lp-svg-node { fill: var(--brand-cyan); }
+    @keyframes lp-flow { to { stroke-dashoffset: -28; } }
+    .lp-explain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; padding: 8px 24px 26px; }
+    .lp-explain pre { font-size: 0.78rem; }
+    .lp-explain-title { margin: 0 0 12px; font-size: 1.08rem; font-weight: 700; letter-spacing: -0.015em; color: var(--ink); }
+    .lp-steps { list-style: none; margin: 0; padding: 0; counter-reset: lp-step; display: flex; flex-direction: column; gap: 12px; }
+    .lp-steps li { position: relative; padding-left: 36px; counter-increment: lp-step; font-size: 0.93rem; line-height: 1.6; color: var(--ink-secondary); }
+    .lp-steps li::before {
+      content: counter(lp-step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+      display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft);
+      border: 1px solid var(--border-strong); color: var(--accent); font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700;
+    }
+    .lp-explain .code-block { margin: 0 0 14px; }
+    .lp-explain-link { font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+    .lp-explain-link:hover { text-decoration: underline; }
+
+    /* Comparison */
+    .lp-compare-wrap { position: relative; margin-bottom: 28px; }
+    .lp-compare { min-width: 940px; }
+    table.lp-compare th { white-space: normal; vertical-align: bottom; }
+    table.lp-compare tbody th { vertical-align: top; background: var(--bg-elevated); text-transform: none; letter-spacing: -0.005em; }
+    table.lp-compare th:first-child,
+    table.lp-compare td:first-child { width: 210px; color: var(--ink); font-weight: 600; font-size: 0.86rem; }
+    table.lp-compare .lp-col-us { background: var(--accent-soft); }
+    table.lp-compare th.lp-col-us { color: var(--accent); }
+    .lp-mark { display: inline-flex; align-items: flex-start; gap: 7px; font-size: 0.83rem; line-height: 1.4; color: var(--ink-secondary); }
+    .lp-mark svg { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; }
+    .lp-yes svg { color: var(--ok); }
+    .lp-part svg { color: var(--warn); }
+    .lp-no svg { color: var(--ink-muted); }
+    .lp-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: -14px 0 32px; font-size: 0.8rem; color: var(--ink-subtle); }
+    .lp-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .lp-tool-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.84rem; font-weight: 600; }
+    .lp-tool-links a { text-decoration: none; }
+    .lp-tool-links a:hover { text-decoration: underline; }
+    .lp-proscons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 4px; }
+    .lp-proscons h4 { margin: 0 0 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; }
+    .lp-pros h4 { color: var(--ok-ink); }
+    .lp-cons h4 { color: var(--warn-ink); }
+    .lp-proscons ul { margin: 0; padding-left: 16px; font-size: 0.86rem; line-height: 1.55; color: var(--ink-secondary); }
+    .lp-proscons li + li { margin-top: 4px; }
+    .lp-honest { grid-column: 1 / -1; }
+    .lp-honest ul { columns: 2; column-gap: 32px; }
+    .lp-honest li { break-inside: avoid; }
+    .lp-subhead { margin: 56px 0 18px; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+    .lp-tld-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .lp-tld { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+    .lp-tld-ok { color: var(--accent); }
+    .lp-more { margin-top: 28px; }
+
+    /* Features */
+    .lp-feature-visual {
+      margin-top: auto; padding: 10px 12px; border-radius: 8px; background: var(--bg-code); color: #cfe3ea;
+      font-family: var(--font-mono); font-size: 0.76rem; line-height: 1.6; overflow-x: auto; white-space: pre;
+    }
+    .lp-feature-visual .lp-ok { color: #8be9c1; }
+    .lp-feature-visual .lp-mute { color: #7b9aa8; }
+    .lp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+    .lp-chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--accent); font-family: var(--font-mono); font-size: 0.74rem; font-weight: 600; }
+    .lp-card-link { margin-top: 4px; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+    .lp-card-link:hover { text-decoration: underline; }
+    .lp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* Platforms, docs & CTA */
+    .lp-platforms { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 20px; }
+    .lp-platform-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .lp-platform-head h3 { display: inline-flex; align-items: center; gap: 10px; }
+    .lp-reqs { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: var(--ink-secondary); }
+    .lp-reqs li { display: flex; align-items: flex-start; gap: 8px; }
+    .lp-reqs svg { width: 16px; height: 16px; margin-top: 3px; color: var(--ok); flex-shrink: 0; }
+    .lp-card-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 10px; }
+    .lp-docs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 52px; }
+    .lp-doc-card .lp-doc-go { margin-top: auto; font-size: 0.86rem; font-weight: 600; color: var(--accent); }
+    .lp-doc-card:hover .lp-doc-go { color: var(--link-hover); }
+    .lp-cta {
+      position: relative; margin-top: 56px; padding: 48px 44px; border-radius: 18px; overflow: hidden;
+      background:
+        radial-gradient(520px circle at 88% 10%, rgba(0, 180, 216, 0.26), transparent 70%),
+        linear-gradient(to right, rgba(0, 180, 216, 0.07) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 180, 216, 0.07) 1px, transparent 1px),
+        #0b2a38;
+      background-size: auto, 28px 28px, 28px 28px, auto;
+      border: 1px solid rgba(0, 180, 216, 0.34);
+      color: #e3eff4; box-shadow: var(--shadow-lg);
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center;
+    }
+    .lp-cta h2 { margin: 0 0 10px; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 750; letter-spacing: -0.025em; line-height: 1.15; color: #ffffff; }
+    .lp-cta p { margin: 0; max-width: 58ch; color: #a9c6d2; font-size: 1rem; line-height: 1.6; }
+    .lp-cta .section-eyebrow { color: #38cae8; }
+    .lp-cta-actions { display: flex; flex-direction: column; gap: 10px; min-width: 250px; }
+    .lp-cta .btn-primary { background: #00B4D8; color: #041821 !important; }
+    .lp-cta .btn-primary:hover { background: #38cae8; }
+    .lp-cta .btn-secondary { background: rgba(255, 255, 255, 0.06); border-color: rgba(147, 176, 189, 0.4); color: #e3eff4 !important; }
+    .lp-cta .btn-secondary:hover { background: rgba(0, 180, 216, 0.16); border-color: #00B4D8; }
+
+    @media (max-width: 960px) {
+      .lp-compose-grid,
+      .lp-names,
+      .lp-explain,
+      .lp-tools,
+      .lp-platforms { grid-template-columns: minmax(0, 1fr); }
+      .lp-tld-grid,
+      .lp-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .lp-honest ul { columns: 1; }
+      .lp-cta { grid-template-columns: minmax(0, 1fr); padding: 36px 28px; }
+      .lp-cta-actions { flex-direction: row; flex-wrap: wrap; min-width: 0; }
+    }
+    @media (max-width: 640px) {
+      .lp-hero { padding: 52px 0 56px; }
+      .lp-stage { padding: 12px; border-radius: 14px; }
+      .lp-showcase .tab-list { width: auto; }
+      .lp-hide-sm { display: none !important; }
+      .lp-tld-grid,
+      .lp-docs,
+      .lp-proscons { grid-template-columns: minmax(0, 1fr); }
+      .lp-diagram { padding: 18px 12px 12px; }
+      .lp-explain { padding: 6px 16px 20px; }
+      .lp-mode-bar { padding: 12px; }
+    }
+  </style>
+  <script src="./assets/site.js" defer></script>
+</head>
+<body>
+  <svg class="lp-icons" aria-hidden="true" focusable="false">
+    <symbol id="lp-i-yes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8 12.4 2.7 2.7L16.2 9.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-part" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
+    <symbol id="lp-i-no" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 12h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="lp-i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="lp-i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></symbol>
+    <symbol id="lp-i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.37 12.62c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65ZM14.1 5.86c.63-.77 1.06-1.83.94-2.9-.91.04-2.02.61-2.67 1.38-.59.68-1.1 1.77-.96 2.81 1.02.08 2.06-.52 2.69-1.29Z"/></symbol>
+    <symbol id="lp-i-linux" viewBox="0 0 24 24"><path d="M4 17.5 12 21l8-3.5M4 12l8 3.5 8-3.5M12 3 4 6.5 12 10l8-3.5L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="lp-i-windows" viewBox="0 0 24 24"><path d="M3.5 5.5 10.5 4.5v7h-7v-6Zm9-1.3L20.5 3v8.5h-8V4.2ZM3.5 12.5h7v7l-7-1v-6Zm9 0h8V21l-8-1.2v-7.3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html" aria-label="Whalias home">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+          <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+        </svg>
+        <span class="brand-name">Whalias</span>
+        <span class="brand-domain">.wha.internal</span>
+      </a>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a class="nav-link" href="./index.html" aria-current="page">Overview</a>
+        <a class="nav-link" href="./docs.html">Docs</a>
+        <a class="nav-link" href="./install.html">Install</a>
+        <a class="nav-link" href="./running.html">Running</a>
+        <a class="nav-link" href="./containers.html">Containers</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Search docs</span>
+          <kbd>/</kbd>
+        </button>
+        <a class="header-ext" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">Releases</a>
+        <a class="header-github" href="https://github.com/whalias/whalias" target="_blank" rel="noopener" aria-label="Whalias on GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- 1. Hero + multi-project showcase -->
+    <section class="hero lp-hero" aria-labelledby="lp-hero-title">
+      <div class="container">
+        <div class="lp-hero-copy">
+          <span class="hero-eyebrow">Open source, for Docker on your Mac</span>
+          <h1 class="hero-title" id="lp-hero-title">Every Docker container gets <span class="lp-title-accent">its own domain.</span></h1>
+          <p class="hero-lead">Whalias gives each container a <code>.wha.internal</code> name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once, without <code>-p</code> mappings or a proxy to configure.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener">
+              <svg width="17" height="17" aria-hidden="true"><use href="#lp-i-download"/></svg>
+              Download for macOS
+            </a>
+            <a class="btn btn-secondary" href="./docs.html">
+              <svg width="16" height="16" aria-hidden="true"><use href="#lp-i-book"/></svg>
+              Read the docs
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/whalias/whalias" target="_blank" rel="noopener">
+              <svg width="16" height="16" aria-hidden="true"><use href="#lp-i-github"/></svg>
+              View on GitHub
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span class="lp-meta-item"><svg width="14" height="14" aria-hidden="true"><use href="#lp-i-apple"/></svg>macOS 26+ on Apple Silicon</span>
+            <span class="lp-meta-item">Docker Desktop or OrbStack</span>
+            <span class="lp-meta-item">Apache-2.0</span>
+            <a class="lp-meta-link" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">All releases &nearr;</a>
+          </div>
+        </div>
+
+        <div class="lp-showcase">
+          <div class="tabs" data-tabs>
+            <div class="tab-list" role="tablist" aria-label="Whalias in action with two projects">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="compose">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+                compose.yaml
+              </button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="app">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>
+                The app
+              </button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="terminal">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4M12 16h7"/></svg>
+                Terminal
+              </button>
+            </div>
+
+            <div class="lp-stage">
+              <!-- Tab 1: compose.yaml -->
+              <div class="tab-panel is-active" role="tabpanel" data-panel="compose">
+                <div class="lp-compose-grid">
+                  <div class="code-block">
+                    <div class="code-header">
+                      <span class="code-lang">~/code/bookstore/compose.yaml</span>
+                      <button type="button" class="copy-btn" data-copy>Copy</button>
+                    </div>
+<pre><code><span class="tok-key">services</span>:
+  <span class="tok-key">web</span>:
+    <span class="tok-key">image</span>: <span class="tok-str">node:22-alpine</span>
+    <span class="tok-key">working_dir</span>: <span class="tok-str">/app</span>
+    <span class="tok-key">volumes</span>:
+      - <span class="tok-str">./web:/app</span>
+    <span class="tok-comment"># Listens on 0.0.0.0:3000. No ports: needed.</span>
+    <span class="tok-key">command</span>: <span class="tok-str">node server.js</span>
+    <span class="tok-key">environment</span>:
+      <span class="tok-key">DATABASE_URL</span>: <span class="tok-str">postgres://postgres:secret@db:5432/bookstore</span>
+
+  <span class="tok-key">db</span>:
+    <span class="tok-key">image</span>: <span class="tok-str">postgres:17-alpine</span>
+    <span class="tok-key">environment</span>:
+      <span class="tok-key">POSTGRES_PASSWORD</span>: <span class="tok-str">secret</span>
+      <span class="tok-key">POSTGRES_DB</span>: <span class="tok-str">bookstore</span></code></pre>
+                  </div>
+                  <div class="code-block">
+                    <div class="code-header">
+                      <span class="code-lang">~/code/analytics/compose.yaml</span>
+                      <button type="button" class="copy-btn" data-copy>Copy</button>
+                    </div>
+<pre><code><span class="tok-key">services</span>:
+  <span class="tok-key">web</span>:
+    <span class="tok-key">image</span>: <span class="tok-str">node:22-alpine</span>
+    <span class="tok-key">working_dir</span>: <span class="tok-str">/app</span>
+    <span class="tok-key">volumes</span>:
+      - <span class="tok-str">./web:/app</span>
+    <span class="tok-comment"># Also :3000. Still no collision.</span>
+    <span class="tok-key">command</span>: <span class="tok-str">node server.js</span>
+    <span class="tok-key">environment</span>:
+      <span class="tok-key">DATABASE_URL</span>: <span class="tok-str">postgres://postgres:secret@db:5432/analytics</span>
+
+  <span class="tok-key">db</span>:
+    <span class="tok-key">image</span>: <span class="tok-str">postgres:17-alpine</span>
+    <span class="tok-key">environment</span>:
+      <span class="tok-key">POSTGRES_PASSWORD</span>: <span class="tok-str">secret</span>
+      <span class="tok-key">POSTGRES_DB</span>: <span class="tok-str">analytics</span></code></pre>
+                  </div>
+                </div>
+                <p class="lp-stage-caption">
+                  <span>Two projects, both using <code>:3000</code> and <code>:5432</code>, with no <code>ports:</code> lines.</span>
+                  <span class="badge badge-navy badge-mono">https://web.bookstore.wha.internal</span>
+                  <span class="badge badge-navy badge-mono">https://web.analytics.wha.internal</span>
+                </p>
+              </div>
+
+              <!-- Tab 2: Desktop app -->
+              <div class="tab-panel" role="tabpanel" data-panel="app" hidden>
+                <div class="window-mock lp-app" data-lp-app>
+                  <div class="window-bar">
+                    <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                    <svg class="brand-mark" width="20" height="20" viewBox="0 0 64 64" aria-hidden="true">
+                      <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+                      <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+                    </svg>
+                    <span class="lp-app-title">Whalias</span>
+                    <span class="lp-app-spacer"></span>
+                    <div class="lp-status-wrap">
+                      <button type="button" class="lp-status-pill" data-lp-status aria-expanded="false" aria-controls="lp-status-popover">
+                        <span class="lp-status-dot" aria-hidden="true"></span>
+                        All set
+                      </button>
+                      <div class="lp-popover" id="lp-status-popover" role="dialog" aria-label="Whalias status" hidden>
+                        <div class="lp-popover-row"><span class="lp-popover-label">Docker</span><span class="lp-popover-detail">Docker is running (desktop-linux).</span></div>
+                        <div class="lp-popover-row"><span class="lp-popover-label">Controller</span><span class="lp-popover-detail">Controller whalias is running.</span></div>
+                        <div class="lp-popover-row"><span class="lp-popover-label">Tunnel</span><span class="lp-popover-detail">The tunnel is up.</span></div>
+                        <div class="lp-popover-row"><span class="lp-popover-label">Name lookups</span><span class="lp-popover-detail">Resolver wha.internal is installed.</span></div>
+                      </div>
+                    </div>
+                    <span class="lp-tool-btn lp-hide-sm" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+                      Settings
+                    </span>
+                    <span class="lp-tool-btn lp-hide-sm" aria-hidden="true">
+                      Controller
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </span>
+                  </div>
+
+                  <div class="lp-names">
+                    <div class="lp-group">
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="analytics-db-1.wha.internal" aria-label="Copy analytics-db-1.wha.internal">Copy</button>
+                        <button type="button" class="lp-name" data-lp-name="analytics-db-1.wha.internal" data-lp-port="5432"><span>analytics-db-1</span><span class="lp-dim">.wha.internal</span></button>
+                      </div>
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="db.analytics.wha.internal" aria-label="Copy db.analytics.wha.internal">Copy</button>
+                        <button type="button" class="lp-name" data-lp-name="db.analytics.wha.internal" data-lp-port="5432"><span>db.analytics</span><span class="lp-dim">.wha.internal</span></button>
+                      </div>
+                    </div>
+                    <div class="lp-group">
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="analytics-web-1.wha.internal" aria-label="Copy analytics-web-1.wha.internal">Copy</button>
+                        <button type="button" class="lp-name is-link" data-lp-name="analytics-web-1.wha.internal" data-lp-https>analytics-web-1.wha.internal</button>
+                      </div>
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="web.analytics.wha.internal" aria-label="Copy web.analytics.wha.internal">Copy</button>
+                        <button type="button" class="lp-name is-link" data-lp-name="web.analytics.wha.internal" data-lp-https>web.analytics.wha.internal</button>
+                      </div>
+                    </div>
+                    <div class="lp-group">
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="bookstore-db-1.wha.internal" aria-label="Copy bookstore-db-1.wha.internal">Copy</button>
+                        <button type="button" class="lp-name" data-lp-name="bookstore-db-1.wha.internal" data-lp-port="5432"><span>bookstore-db-1</span><span class="lp-dim">.wha.internal</span></button>
+                      </div>
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="db.bookstore.wha.internal" aria-label="Copy db.bookstore.wha.internal">Copy</button>
+                        <button type="button" class="lp-name" data-lp-name="db.bookstore.wha.internal" data-lp-port="5432"><span>db.bookstore</span><span class="lp-dim">.wha.internal</span></button>
+                      </div>
+                    </div>
+                    <div class="lp-group">
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="bookstore-web-1.wha.internal" aria-label="Copy bookstore-web-1.wha.internal">Copy</button>
+                        <button type="button" class="lp-name is-link" data-lp-name="bookstore-web-1.wha.internal" data-lp-https>bookstore-web-1.wha.internal</button>
+                      </div>
+                      <div class="lp-name-row">
+                        <button type="button" class="copy-btn" data-copy data-copy-text="web.bookstore.wha.internal" aria-label="Copy web.bookstore.wha.internal">Copy</button>
+                        <button type="button" class="lp-name is-link" data-lp-name="web.bookstore.wha.internal" data-lp-https>web.bookstore.wha.internal</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="lp-app-preview" data-lp-preview aria-live="polite">
+                    <svg width="16" height="16" aria-hidden="true"><use href="#lp-i-lock"/></svg>
+                    <span>Click a name to see what it does. Underlined names open over trusted HTTPS.</span>
+                  </div>
+                </div>
+                <p class="lp-stage-caption">
+                  <span>Click <strong>All set</strong> to see the status. Underlined names are websites. The others are databases and similar services.</span>
+                </p>
+              </div>
+
+              <!-- Tab 3: Terminal -->
+              <div class="tab-panel" role="tabpanel" data-panel="terminal" hidden>
+                <div class="terminal-mock lp-terminal">
+                  <div class="terminal-bar">
+                    <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                    <span>zsh &mdash; ~/code</span>
+                  </div>
+<pre><code><span class="tok-prompt">$ </span>docker compose -f bookstore/compose.yaml up -d
+<span class="tok-prompt">$ </span>docker compose -f analytics/compose.yaml up -d
+<span class="tok-prompt">$ </span>whalias ls
+<span class="lp-t-head">NAME                          ADDRESS       DNAT        CONTAINER        URL</span>
+<span class="lp-t-out">analytics-db-1.wha.internal   10.254.253.4  172.20.0.3  analytics-db-1   -</span>
+<span class="lp-t-out">analytics-web-1.wha.internal  10.254.253.3  172.20.0.4  analytics-web-1  </span><span class="lp-t-url">https://analytics-web-1.wha.internal</span>
+<span class="lp-t-out">bookstore-db-1.wha.internal   10.254.253.2  172.19.0.3  bookstore-db-1   -</span>
+<span class="lp-t-out">bookstore-web-1.wha.internal  10.254.253.1  172.19.0.4  bookstore-web-1  </span><span class="lp-t-url">https://bookstore-web-1.wha.internal</span>
+<span class="lp-t-out">db.analytics.wha.internal     10.254.253.4  172.20.0.3  analytics-db-1   -</span>
+<span class="lp-t-out">db.bookstore.wha.internal     10.254.253.2  172.19.0.3  bookstore-db-1   -</span>
+<span class="lp-t-out">web.analytics.wha.internal    10.254.253.3  172.20.0.4  analytics-web-1  </span><span class="lp-t-url">https://web.analytics.wha.internal</span>
+<span class="lp-t-out">web.bookstore.wha.internal    10.254.253.1  172.19.0.4  bookstore-web-1  </span><span class="lp-t-url">https://web.bookstore.wha.internal</span>
+
+<span class="tok-prompt">$ </span>whalias open web.bookstore.wha.internal
+<span class="lp-t-url">https://web.bookstore.wha.internal</span>
+
+<span class="tok-prompt">$ </span>PGPASSWORD=secret psql -h db.bookstore.wha.internal -p 5432 -U postgres -d bookstore -tAc "select current_database()"
+<span class="lp-t-out">bookstore</span>
+<span class="tok-prompt">$ </span>PGPASSWORD=secret psql -h db.analytics.wha.internal -p 5432 -U postgres -d analytics -tAc "select current_database()"
+<span class="lp-t-out">analytics</span>
+
+<span class="lp-t-note"># Both databases on :5432 at the same time. Nothing published on localhost.</span></code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Interactive workload explorer -->
+    <section class="section" id="how-it-works" aria-labelledby="how-it-works-title">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">How it works</span>
+          <h2 class="section-title" id="how-it-works-title">From your Mac straight to the right container.</h2>
+          <p class="section-lead">Start your containers the way you always do. Whalias gives each one a name and its own address on your Mac, so browsers, terminals, and database clients reach it directly. Pick a scenario to see what happens.</p>
+        </div>
+
+        <div class="lp-explorer" data-lp-explorer>
+          <div class="lp-mode-bar" role="group" aria-label="Choose a scenario">
+            <button type="button" class="lp-mode" data-lp-mode="web" aria-pressed="true"><span class="lp-mode-num">1</span>Web apps and dev servers</button>
+            <button type="button" class="lp-mode" data-lp-mode="tcp" aria-pressed="false"><span class="lp-mode-num">2</span>Databases and other services</button>
+            <button type="button" class="lp-mode" data-lp-mode="tls" aria-pressed="false"><span class="lp-mode-num">3</span>Own certificates and gRPC</button>
+          </div>
+
+          <div class="lp-diagram">
+            <svg viewBox="0 0 1000 300" role="img" aria-labelledby="lp-svg-title" data-lp-svg>
+              <title id="lp-svg-title">Your browser opens https://web.bookstore.wha.internal, which reaches the bookstore web container on port 3000 over trusted HTTPS.</title>
+              <rect class="lp-svg-box" x="16" y="20" width="240" height="260" rx="14"/>
+              <text class="lp-svg-h" x="36" y="54">Your Mac</text>
+              <text class="lp-svg-sub" x="36" y="75">Browser, CLI &amp; database clients</text>
+              <g class="lp-svg-item is-on" data-lp-client="browser">
+                <rect x="32" y="108" width="208" height="40" rx="9"/>
+                <circle cx="54" cy="128" r="5"/>
+                <text x="70" y="133">Browser</text>
+              </g>
+              <g class="lp-svg-item" data-lp-client="terminal">
+                <rect x="32" y="158" width="208" height="40" rx="9"/>
+                <circle cx="54" cy="178" r="5"/>
+                <text x="70" y="183">Terminal</text>
+              </g>
+              <g class="lp-svg-item" data-lp-client="db">
+                <rect x="32" y="208" width="208" height="40" rx="9"/>
+                <circle cx="54" cy="228" r="5"/>
+                <text x="70" y="233">Database client</text>
+              </g>
+
+              <path class="lp-svg-flow" data-lp-path="in" d="M240 128 C280 128 280 156 316 156"/>
+              <path class="lp-svg-flow" data-lp-path="out0" d="M684 156 C722 156 722 128 760 128"/>
+              <path class="lp-svg-flow" data-lp-path="out1" d="M684 156 C722 156 722 178 760 178" style="display:none"/>
+
+              <text class="lp-svg-cap" x="500" y="112" text-anchor="middle">One name. Its own address.</text>
+              <rect class="lp-svg-pill" x="316" y="128" width="368" height="56" rx="28"/>
+              <circle class="lp-svg-node" cx="316" cy="156" r="4.5"/>
+              <circle class="lp-svg-node" cx="684" cy="156" r="4.5"/>
+              <text class="lp-svg-name" x="500" y="161" text-anchor="middle" data-lp-svg-name>https://web.bookstore.wha.internal</text>
+              <text class="lp-svg-badge" x="500" y="214" text-anchor="middle" data-lp-svg-badge>Trusted HTTPS, issued by Whalias</text>
+              <text class="lp-svg-addr" x="500" y="236" text-anchor="middle" data-lp-svg-addr>Same address every time you recreate it</text>
+
+              <rect class="lp-svg-box" x="744" y="20" width="240" height="260" rx="14"/>
+              <text class="lp-svg-h" x="764" y="54">Your containers</text>
+              <text class="lp-svg-sub" x="764" y="75">Docker Desktop or OrbStack</text>
+              <g class="lp-svg-item is-on" data-lp-slot="0">
+                <rect x="760" y="108" width="208" height="40" rx="9"/>
+                <circle cx="782" cy="128" r="5"/>
+                <text x="798" y="133" data-lp-slot-name>web &#183; bookstore</text>
+                <text class="lp-svg-port" x="954" y="133" text-anchor="end" data-lp-slot-port>:3000</text>
+              </g>
+              <g class="lp-svg-item" data-lp-slot="1">
+                <rect x="760" y="158" width="208" height="40" rx="9"/>
+                <circle cx="782" cy="178" r="5"/>
+                <text x="798" y="183" data-lp-slot-name>db &#183; bookstore</text>
+                <text class="lp-svg-port" x="954" y="183" text-anchor="end" data-lp-slot-port>:5432</text>
+              </g>
+              <g class="lp-svg-item" data-lp-slot="2">
+                <rect x="760" y="208" width="208" height="40" rx="9"/>
+                <circle cx="782" cy="228" r="5"/>
+                <text x="798" y="233" data-lp-slot-name>web &#183; analytics</text>
+                <text class="lp-svg-port" x="954" y="233" text-anchor="end" data-lp-slot-port>:3000</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="lp-explain">
+            <div>
+              <h3 class="lp-explain-title" data-lp-ex-title>Open a web app by name, over trusted HTTPS</h3>
+              <ol class="lp-steps" data-lp-ex-steps aria-live="polite">
+                <li>Open <code>https://web.bookstore.wha.internal</code> in any browser. No <code>localhost:3000</code> to remember.</li>
+                <li>Whalias presents a certificate your Mac already trusts, so there are no warnings to click through.</li>
+                <li>The request reaches your app on port <code>3000</code>. Whalias finds <code>80</code>, <code>8080</code>, <code>5000</code>, and <code>8000</code> the same way. Other ports need one label.</li>
+                <li>WebSockets, hot reload, and HTTP/2 work as-is. <code>web.analytics.wha.internal</code> runs side by side on its own <code>:3000</code>.</li>
+              </ol>
+            </div>
+            <div>
+              <div class="code-block">
+                <div class="code-header">
+                  <span class="code-lang" data-lp-ex-lang>compose.yaml &middot; Vite on port 5173</span>
+                  <button type="button" class="copy-btn" data-copy>Copy</button>
+                </div>
+                <pre><code data-lp-ex-code>services:
+  frontend:
+    image: node:22-alpine
+    command: npx vite --host 0.0.0.0 --port 5173
+    labels:
+      dev.whalias.http-port: "5173"</code></pre>
+              </div>
+              <a class="lp-explain-link" href="./containers.html#ports-and-tls" data-lp-ex-link>Read about HTTPS and ports &rarr;</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Fair comparisons -->
+    <section class="section section-subtle" id="comparison" aria-labelledby="comparison-title">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">How Whalias compares</span>
+          <h2 class="section-title" id="comparison-title">Good tools already exist. Here is where each one fits.</h2>
+          <p class="section-lead">Each of these tools is good at something, and Whalias borrows ideas from several of them. The table shows what you get for containers on a Mac without extra setup, Whalias included.</p>
+        </div>
+
+        <div class="compare-table lp-compare-wrap">
+          <table class="compare-table lp-compare">
+            <thead>
+              <tr>
+                <th scope="col">For Docker containers on a Mac</th>
+                <th scope="col" class="lp-col-us">Whalias</th>
+                <th scope="col">OrbStack</th>
+                <th scope="col">Reverse proxies<br><span class="muted">Caddy, Traefik, nginx-proxy</span></th>
+                <th scope="col">Certificate and alias tools<br><span class="muted">mkcert, localias, dnsmasq</span></th>
+                <th scope="col">docker-mac-net-connect</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Works with Docker Desktop</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Docker Desktop and OrbStack</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Runs its own engine, used in place of Docker Desktop</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Any Docker setup</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>Host tools, not Docker-aware</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Built for Docker Desktop</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">A domain for every container, automatically</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span><code>*.wha.internal</code></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span><code>*.orb.local</code></span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>Labels or config per service</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Added by hand per service</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>IP addresses only</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Trusted HTTPS without extra setup</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Local CA scoped to <code>.wha.internal</code></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Built in</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>Caddy issues certificates, but you trust its root yourself when it runs in Docker</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>localias sets it up; mkcert certificates are added by hand</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Not included</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Same database port in several projects at once</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Each container has its own address</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Each container has its own address</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Each database needs its own host port</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Everything shares <code>127.0.0.1</code></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Through container IPs</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Names survive container recreates</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Same domain and same address</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Domains follow the container</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Hostnames live in your config</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Hostnames live in your config</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Container IPs can change</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Leaves host ports 80 and 443 free</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Listens on 80 and 443</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>localias listens on 80 and 443</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Open source</th>
+                <td class="lp-col-us"><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>Apache-2.0</span></span></td>
+                <td><span class="lp-mark lp-no"><svg aria-hidden="true"><use href="#lp-i-no"/></svg><span><span class="sr-only">No: </span>Closed source; free for personal use, paid for commercial use</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes</span></span></span></td>
+              </tr>
+              <tr>
+                <th scope="row">Platforms</th>
+                <td class="lp-col-us"><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>macOS today; Linux and Windows planned</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>macOS</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>macOS, Linux, Windows</span></span></td>
+                <td><span class="lp-mark lp-yes"><svg aria-hidden="true"><use href="#lp-i-yes"/></svg><span><span class="sr-only">Yes: </span>macOS and Linux; mkcert on Windows too</span></span></td>
+                <td><span class="lp-mark lp-part"><svg aria-hidden="true"><use href="#lp-i-part"/></svg><span><span class="sr-only">Partly: </span>macOS</span></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="lp-legend" aria-hidden="true">
+          <span class="lp-mark lp-yes"><svg><use href="#lp-i-yes"/></svg>Built in</span>
+          <span class="lp-mark lp-part"><svg><use href="#lp-i-part"/></svg>Partly, or with extra setup</span>
+          <span class="lp-mark lp-no"><svg><use href="#lp-i-no"/></svg>No, or not what the tool is for</span>
+        </div>
+
+        <div class="lp-tools">
+          <article class="card">
+            <h3>OrbStack</h3>
+            <div class="lp-tool-links"><a href="https://orbstack.dev" target="_blank" rel="noopener">orbstack.dev &nearr;</a></div>
+            <div class="lp-proscons">
+              <div class="lp-pros">
+                <h4>Good at</h4>
+                <ul>
+                  <li>A fast, light way to run Docker and Linux on a Mac.</li>
+                  <li>Built-in <code>*.orb.local</code> names and HTTPS for containers. This is what inspired Whalias.</li>
+                </ul>
+              </div>
+              <div class="lp-cons">
+                <h4>Keep in mind</h4>
+                <ul>
+                  <li>The names come with OrbStack's own engine, which you use in place of Docker Desktop.</li>
+                  <li>Closed source. Free for personal use; commercial use needs a paid license.</li>
+                </ul>
+              </div>
+            </div>
+            <p>Whalias brings a similar experience to Docker Desktop, is open source, and runs on OrbStack too.</p>
+          </article>
+
+          <article class="card">
+            <h3>Reverse proxies</h3>
+            <div class="lp-tool-links">
+              <a href="https://caddyserver.com" target="_blank" rel="noopener">Caddy &nearr;</a>
+              <a href="https://github.com/lucaslorentz/caddy-docker-proxy" target="_blank" rel="noopener">caddy-docker-proxy &nearr;</a>
+              <a href="https://traefik.io" target="_blank" rel="noopener">Traefik &nearr;</a>
+              <a href="https://github.com/nginx-proxy/nginx-proxy" target="_blank" rel="noopener">nginx-proxy &nearr;</a>
+            </div>
+            <div class="lp-proscons">
+              <div class="lp-pros">
+                <h4>Good at</h4>
+                <ul>
+                  <li>Flexible web routing, middleware, and setups that look like production.</li>
+                  <li>Caddy issues local HTTPS certificates on its own.</li>
+                </ul>
+              </div>
+              <div class="lp-cons">
+                <h4>Keep in mind</h4>
+                <ul>
+                  <li>They use host ports <code>80</code> and <code>443</code>.</li>
+                  <li>Each project needs labels or a shared network.</li>
+                  <li>When Caddy runs in Docker, you add its root certificate to your Mac yourself.</li>
+                  <li>A database connection has no hostname to route on, so each database still needs its own host port. Two projects can&rsquo;t both use <code>:5432</code>.</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Certificate and alias tools</h3>
+            <div class="lp-tool-links">
+              <a href="https://github.com/FiloSottile/mkcert" target="_blank" rel="noopener">mkcert &nearr;</a>
+              <a href="https://github.com/peterldowns/localias" target="_blank" rel="noopener">localias &nearr;</a>
+              <a href="https://thekelleys.org.uk/dnsmasq/doc.html" target="_blank" rel="noopener">dnsmasq &nearr;</a>
+            </div>
+            <div class="lp-proscons">
+              <div class="lp-pros">
+                <h4>Good at</h4>
+                <ul>
+                  <li>Trusted certificates and friendly names for servers running directly on your Mac, as well as in Docker.</li>
+                  <li>Simple, well known, and widely used. mkcert also runs on Windows, and localias on Linux.</li>
+                </ul>
+              </div>
+              <div class="lp-cons">
+                <h4>Keep in mind</h4>
+                <ul>
+                  <li>Each name and port is set up by hand.</li>
+                  <li>Everything lives on <code>127.0.0.1</code>, so two projects cannot both use <code>:5432</code>.</li>
+                  <li>mkcert&rsquo;s local CA can vouch for any domain, not just your local ones.</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <h3>Network bridges</h3>
+            <div class="lp-tool-links"><a href="https://github.com/chipmk/docker-mac-net-connect" target="_blank" rel="noopener">docker-mac-net-connect &nearr;</a></div>
+            <div class="lp-proscons">
+              <div class="lp-pros">
+                <h4>Good at</h4>
+                <ul>
+                  <li>Light, direct access to container addresses from your Mac.</li>
+                  <li>Works without a proxy or host ports.</li>
+                </ul>
+              </div>
+              <div class="lp-cons">
+                <h4>Keep in mind</h4>
+                <ul>
+                  <li>You connect by Docker address, such as <code>172.18.0.3</code>, which can change when a container is recreated.</li>
+                  <li>Names and HTTPS are up to you.</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="card card-accent lp-honest">
+            <div class="lp-card-top">
+              <h3>Good to know before you install</h3>
+              <span class="badge badge-navy">Whalias</span>
+            </div>
+            <ul>
+              <li>Needs macOS 26 or later on Apple Silicon. Linux and Windows are planned.</li>
+              <li>Handles TCP on every port. UDP services, including HTTP/3, aren't supported yet.</li>
+              <li>Firefox, Node.js, and Python keep their own certificate lists, so each needs <a href="./install.html#ca-trust">one extra setting</a> to trust Whalias.</li>
+              <li>Setup asks for your administrator password once.</li>
+              <li>Releases aren't notarized by Apple yet, so macOS asks you to <a href="./install.html#install-dmg">approve the first launch</a>.</li>
+              <li><code>.wha.internal</code> names are for your Mac. Containers reach each other by their usual Docker names.</li>
+              <li>Plain <code>docker run</code> containers need a network you create. Compose creates one for you.</li>
+              <li>Tested with Docker Desktop and OrbStack running on your Mac.</li>
+            </ul>
+          </article>
+        </div>
+
+        <h3 class="lp-subhead">Why <code>.wha.internal</code>?</h3>
+        <div class="lp-tld-grid">
+          <div class="card card-accent">
+            <span class="lp-tld lp-tld-ok">.internal</span>
+            <p>Set aside by ICANN in 2024 for private networks, so no public website can use it. It works through normal DNS, so browsers, <code>curl</code>, and database clients all understand it.</p>
+          </div>
+          <div class="card">
+            <span class="lp-tld">.localhost</span>
+            <p>Browsers send every <code>*.localhost</code> name to <code>127.0.0.1</code>, so every container would share one address and fight over its ports.</p>
+          </div>
+          <div class="card">
+            <span class="lp-tld">.local</span>
+            <p>Belongs to Bonjour (mDNS). Many command-line tools and corporate networks handle it differently from regular DNS.</p>
+          </div>
+          <div class="card">
+            <span class="lp-tld">.dev</span>
+            <p>A real public domain on the browser HTTPS-only preload list. Local names under it can leak to public DNS.</p>
+          </div>
+        </div>
+
+        <p class="lp-more"><a class="btn btn-secondary" href="./docs.html#comparisons">Read the full comparison &rarr;</a></p>
+      </div>
+    </section>
+
+    <!-- 4. Highlights -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Highlights</span>
+          <h2 class="section-title" id="features-title">Set it up once, then get back to work.</h2>
+          <p class="section-lead">After setup, you use Docker the way you already do. Whalias takes care of names, addresses, and certificates in the background.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 15l2 2 4-4"/></svg></span>
+            <h3>Your Compose files stay the same</h3>
+            <p>Keep your team&rsquo;s Compose files and <code>docker run</code> commands as they are. Whalias picks up containers as they start, and ports you already publish keep working on <code>localhost</code>.</p>
+            <div class="lp-feature-visual"><span class="lp-mute">$</span> docker compose up -d
+<span class="lp-ok">https://web.bookstore.wha.internal</span></div>
+          </article>
+
+          <article class="card card-accent">
+            <div class="lp-card-top">
+              <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span class="badge badge-navy">Security</span>
+            </div>
+            <h3>HTTPS for your containers only</h3>
+            <p>Setup adds a Whalias certificate authority to your Mac so browsers trust your containers. It works for <code>.wha.internal</code> names only. Your browser would reject it for <code>github.com</code> or any other public site. Uninstall removes it.</p>
+            <a class="lp-card-link" href="./docs.html#security-and-ca">More about security &rarr;</a>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h8"/></svg></span>
+            <h3>Keeps working when closed</h3>
+            <p>Close the window or quit the app, and your <code>.wha.internal</code> names keep working. Choose <strong>Shutdown Whalias</strong> when you want them off.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span>
+            <h3>Every TCP port, no clashes</h3>
+            <p>Each container has its own address, and every port it listens on is reachable. You don't need <code>-p</code> or <code>EXPOSE</code>. Run several Postgres, Redis, and web projects side by side.</p>
+            <div class="lp-chips"><span class="lp-chip">:3000</span><span class="lp-chip">:5173</span><span class="lp-chip">:5432</span><span class="lp-chip">:6379</span><span class="lp-chip">:50051</span></div>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+            <h3>Same address after a rebuild</h3>
+            <p>Tear a project down and bring it back. The name and the address stay the same, so bookmarks, database connections, and <code>/etc/hosts</code> entries keep working.</p>
+            <div class="lp-feature-visual"><span class="lp-mute">$</span> docker compose down &amp;&amp; docker compose up -d
+<span class="lp-mute">web.bookstore.wha.internal</span>  <span class="lp-ok">10.254.253.1</span></div>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9.5" y="9" width="5" height="5" rx="1"/><rect x="9.5" y="2" width="5" height="5" rx="1"/><rect x="17" y="9" width="5" height="5" rx="1"/><path d="M2 18c3 3 17 3 20 0"/></svg></span>
+            <h3>Docker Desktop or OrbStack</h3>
+            <p>Whalias uses whichever one your <code>docker</code> command points to. If you switch, click <strong>Repair</strong> in <a href="./running.html#settings-maintenance">Settings &rarr; Maintenance</a> and Whalias moves over.</p>
+            <div class="lp-chips"><span class="lp-chip">Docker Desktop</span><span class="lp-chip">OrbStack</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Platforms, docs & CTA -->
+    <section class="section section-subtle" id="platforms" aria-labelledby="platforms-title">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Platforms</span>
+          <h2 class="section-title" id="platforms-title">Available for macOS today.</h2>
+          <p class="section-lead">Whalias runs on macOS. Linux and Windows versions are planned.</p>
+        </div>
+
+        <div class="lp-platforms">
+          <article class="card card-accent">
+            <div class="lp-platform-head">
+              <h3><span class="card-icon" aria-hidden="true"><svg width="19" height="19"><use href="#lp-i-apple"/></svg></span>macOS</h3>
+              <span class="badge badge-shipped">Available</span>
+            </div>
+            <ul class="lp-reqs">
+              <li><svg aria-hidden="true"><use href="#lp-i-yes"/></svg>macOS 26 or later on Apple Silicon</li>
+              <li><svg aria-hidden="true"><use href="#lp-i-yes"/></svg>Docker Desktop or OrbStack</li>
+              <li><svg aria-hidden="true"><use href="#lp-i-yes"/></svg>Download <code>Whalias.dmg</code> from GitHub Releases</li>
+            </ul>
+            <div class="lp-card-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener"><svg width="15" height="15" aria-hidden="true"><use href="#lp-i-download"/></svg>Download for macOS</a>
+              <a class="btn btn-secondary btn-sm" href="./install.html#macos">Install guide</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="lp-platform-head">
+              <h3><span class="card-icon" aria-hidden="true"><svg width="19" height="19"><use href="#lp-i-linux"/></svg></span>Linux</h3>
+              <span class="badge badge-planned">Planned</span>
+            </div>
+            <p>Planned for a future release.</p>
+            <div class="lp-card-actions">
+              <a class="btn btn-secondary btn-sm" href="./install.html#linux">Linux status</a>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="lp-platform-head">
+              <h3><span class="card-icon" aria-hidden="true"><svg width="19" height="19"><use href="#lp-i-windows"/></svg></span>Windows</h3>
+              <span class="badge badge-planned">Planned</span>
+            </div>
+            <p>Planned for a future release.</p>
+            <div class="lp-card-actions">
+              <a class="btn btn-secondary btn-sm" href="./install.html#windows">Windows status</a>
+            </div>
+          </article>
+        </div>
+
+        <template data-preserved-future-copy="landing-platforms-planned">
+          <p>Linux: for Docker Engine or Docker Desktop on Ubuntu, Debian, Fedora, RHEL, and Arch. You use it from the terminal with the <code>whalias</code> command.</p>
+          <p>Windows: a tray app for Windows 11 with Docker Desktop. Download it from GitHub Releases. A winget package is planned.</p>
+        </template>
+
+        <div class="lp-docs" aria-label="Documentation">
+          <a class="card lp-doc-card" href="./docs.html">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19"><use href="#lp-i-book"/></svg></span>
+            <h3>Overview</h3>
+            <p>Quick start, comparisons, security, and what Whalias handles.</p>
+            <span class="lp-doc-go">Start here &rarr;</span>
+          </a>
+          <a class="card lp-doc-card" href="./install.html">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19"><use href="#lp-i-download"/></svg></span>
+            <h3>Installation</h3>
+            <p>Download, first launch, trusting the certificate, and uninstalling cleanly.</p>
+            <span class="lp-doc-go">Install Whalias &rarr;</span>
+          </a>
+          <a class="card lp-doc-card" href="./running.html">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 4 4-4 4M12 16h7"/></svg></span>
+            <h3>Running Whalias</h3>
+            <p>The window, menu bar, settings, <code>whalias ls</code>, <code>whalias open</code>, and troubleshooting.</p>
+            <span class="lp-doc-go">Daily use &rarr;</span>
+          </a>
+          <a class="card lp-doc-card" href="./containers.html">
+            <span class="card-icon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
+            <h3>Configuring Containers</h3>
+            <p>Names, networks, HTTPS and ports, gRPC, and recipes.</p>
+            <span class="lp-doc-go">Configure &rarr;</span>
+          </a>
+        </div>
+
+        <div class="lp-cta">
+          <div>
+            <span class="section-eyebrow">Open source &middot; Apache-2.0</span>
+            <h2>Give every container a name.</h2>
+            <p>Whalias is free and open source. Download the latest release, or read the code and open an issue on GitHub.</p>
+          </div>
+          <div class="lp-cta-actions">
+            <a class="btn btn-primary" href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener"><svg width="17" height="17" aria-hidden="true"><use href="#lp-i-download"/></svg>Download the latest release</a>
+            <a class="btn btn-secondary" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">All releases</a>
+            <a class="btn btn-secondary" href="https://github.com/whalias/whalias" target="_blank" rel="noopener"><svg width="16" height="16" aria-hidden="true"><use href="#lp-i-github"/></svg>GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="footer-logo-row">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+            <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+            <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+          </svg>
+          <strong>Whalias</strong>
+        </div>
+        <p>Container domains and trusted HTTPS under <code>.wha.internal</code> for Docker.</p>
+        <p class="footer-meta">Apache-2.0 License &middot; Copyright 2026 Anthony W. Rainer</p>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Documentation</div>
+        <a href="./docs.html">Overview</a>
+        <a href="./install.html">Installation</a>
+        <a href="./running.html">Running Whalias</a>
+        <a href="./containers.html">Configuring Containers</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Platforms</div>
+        <a href="./install.html#macos">macOS (Apple Silicon)</a>
+        <a href="./install.html#linux">Linux (Planned)</a>
+        <a href="./install.html#windows">Windows (Planned)</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Project</div>
+        <a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+        <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">Report an Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      function each(list, fn) {
+        for (var i = 0; i < list.length; i++) fn(list[i], i);
+      }
+
+      /* Renders text with `backtick` segments as <code> nodes, without innerHTML. */
+      function setRichText(el, text) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+        var parts = String(text).split('`');
+        each(parts, function (part, i) {
+          if (!part) return;
+          if (i % 2 === 1) {
+            var code = document.createElement('code');
+            code.textContent = part;
+            el.appendChild(code);
+          } else {
+            el.appendChild(document.createTextNode(part));
+          }
+        });
+      }
+
+      /* ---------- Desktop app mock: status popover ---------- */
+      var app = document.querySelector('[data-lp-app]');
+      if (app) {
+        var pill = app.querySelector('[data-lp-status]');
+        var pop = document.getElementById('lp-status-popover');
+
+        var setPopover = function (open) {
+          if (!pill || !pop) return;
+          pop.hidden = !open;
+          pill.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+
+        if (pill && pop) {
+          pill.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            setPopover(pop.hidden);
+          });
+          document.addEventListener('click', function (ev) {
+            if (!pop.hidden && !pop.contains(ev.target) && ev.target !== pill) setPopover(false);
+          });
+          document.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Escape' && !pop.hidden) {
+              setPopover(false);
+              pill.focus();
+            }
+          });
+        }
+
+        /* ---------- Desktop app mock: name rows ---------- */
+        var preview = app.querySelector('[data-lp-preview]');
+        var previewText = preview ? preview.querySelector('span') : null;
+        var names = app.querySelectorAll('[data-lp-name]');
+        each(names, function (btn) {
+          btn.addEventListener('click', function () {
+            each(names, function (other) { other.classList.remove('is-selected'); });
+            btn.classList.add('is-selected');
+            if (!previewText) return;
+            var name = btn.getAttribute('data-lp-name');
+            if (btn.hasAttribute('data-lp-https')) {
+              setRichText(previewText, 'Opens `https://' + name + '` in your default browser, with a certificate your Mac trusts.');
+            } else {
+              setRichText(previewText, '`' + name + '` has no web page. Connect a database client to `' + name + ':' + btn.getAttribute('data-lp-port') + '`.');
+            }
+          });
+        });
+      }
+
+      /* ---------- Interactive workload explorer ---------- */
+      var explorer = document.querySelector('[data-lp-explorer]');
+      if (!explorer) return;
+
+      var MODES = {
+        web: {
+          client: 'browser',
+          name: 'https://web.bookstore.wha.internal',
+          badge: 'Trusted HTTPS, issued by Whalias',
+          addr: 'Same address every time you recreate it',
+          slots: [
+            { name: 'web \u00b7 bookstore', port: ':3000', on: true },
+            { name: 'db \u00b7 bookstore', port: ':5432' },
+            { name: 'web \u00b7 analytics', port: ':3000' }
+          ],
+          summary: 'Your browser opens https://web.bookstore.wha.internal, which reaches the bookstore web container on port 3000 over trusted HTTPS.',
+          title: 'Open a web app by name, over trusted HTTPS',
+          steps: [
+            'Open `https://web.bookstore.wha.internal` in any browser. No `localhost:3000` to remember.',
+            'Whalias presents a certificate your Mac already trusts, so there are no warnings to click through.',
+            'The request reaches your app on port `3000`. Whalias finds `80`, `8080`, `5000`, and `8000` the same way. Other ports need one label.',
+            'WebSockets, hot reload, and HTTP/2 work as-is. `web.analytics.wha.internal` runs side by side on its own `:3000`.'
+          ],
+          lang: 'compose.yaml \u00b7 Vite on port 5173',
+          code: 'services:\n  frontend:\n    image: node:22-alpine\n    command: npx vite --host 0.0.0.0 --port 5173\n    labels:\n      dev.whalias.http-port: "5173"',
+          link: './containers.html#ports-and-tls',
+          linkText: 'Read about HTTPS and ports \u2192'
+        },
+        tcp: {
+          client: 'db',
+          name: 'db.bookstore.wha.internal:5432',
+          badge: 'Direct connection, nothing published on localhost',
+          addr: 'Two databases, two addresses, both on :5432',
+          slots: [
+            { name: 'db \u00b7 bookstore', port: ':5432', on: true },
+            { name: 'db \u00b7 analytics', port: ':5432', on: true },
+            { name: 'redis \u00b7 bookstore', port: ':6379' }
+          ],
+          summary: 'A database client connects to db.bookstore.wha.internal on port 5432 while db.analytics.wha.internal also listens on 5432, with no collision.',
+          title: 'Connect to databases on their standard ports',
+          steps: [
+            'Point `psql`, TablePlus, or any database client at `db.bookstore.wha.internal:5432`.',
+            'Connect to `db.analytics.wha.internal:5432` at the same time. Each container has its own address, so both can use the same port.',
+            'Redis on `6379`, Vite on `5173`, gRPC on `50051`: every port a container listens on is reachable, without `ports:` or `EXPOSE`.',
+            'Your services keep talking to each other with their usual Compose names, like `db:5432`.'
+          ],
+          lang: 'Terminal',
+          code: 'psql -h db.bookstore.wha.internal -p 5432 -U postgres bookstore\npsql -h db.analytics.wha.internal -p 5432 -U postgres analytics\nredis-cli -h redis.bookstore.wha.internal -p 6379 ping',
+          link: './containers.html#recipes',
+          linkText: 'Browse the recipes \u2192'
+        },
+        tls: {
+          client: 'terminal',
+          name: 'https://proxy.gateway.wha.internal',
+          badge: 'Your own certificate, passed straight through',
+          addr: 'gRPC works too, over trusted TLS or plaintext',
+          slots: [
+            { name: 'proxy \u00b7 gateway', port: ':443', on: true },
+            { name: 'grpc \u00b7 payments', port: ':50051', on: true },
+            { name: 'web \u00b7 bookstore', port: ':3000' }
+          ],
+          summary: 'A container that serves its own certificate on port 443 is passed straight through, and a gRPC container on port 50051 is reachable over trusted TLS.',
+          title: 'Use your own certificate, or serve gRPC',
+          steps: [
+            'A container that already serves HTTPS on `:443` with its own certificate is passed straight through. Clients see your certificate.',
+            'For gRPC, add `dev.whalias.http-port: "50051"` and `dev.whalias.upstream: "h2c"`, then call it over trusted HTTPS on `:443`.',
+            'Or connect without TLS at `grpc.payments.wha.internal:50051`. No labels needed.',
+            'Need both? Serve your own domain on `:443` and plain HTTP on another port, and point `dev.whalias.http-port` at the HTTP port. The container\u2019s `.wha.internal` names get the Whalias certificate, and your domain keeps yours.'
+          ],
+          lang: 'compose.yaml \u00b7 gRPC on port 50051',
+          code: 'services:\n  grpc:\n    build: .\n    command: ./payments-grpc --listen 0.0.0.0:50051\n    labels:\n      dev.whalias.http-port: "50051"\n      dev.whalias.upstream: "h2c"',
+          link: './containers.html#grpc-h2c',
+          linkText: 'Read about gRPC \u2192'
+        }
+      };
+
+      var SLOT_Y = [128, 178, 228];
+      var CLIENT_Y = { browser: 128, terminal: 178, db: 228 };
+
+      var q = function (sel) { return explorer.querySelector(sel); };
+      var modeBtns = explorer.querySelectorAll('[data-lp-mode]');
+      var svgTitle = document.getElementById('lp-svg-title');
+      var svgName = q('[data-lp-svg-name]');
+      var svgBadge = q('[data-lp-svg-badge]');
+      var svgAddr = q('[data-lp-svg-addr]');
+      var pathIn = q('[data-lp-path="in"]');
+      var pathOut = [q('[data-lp-path="out0"]'), q('[data-lp-path="out1"]')];
+      var clients = explorer.querySelectorAll('[data-lp-client]');
+      var slots = explorer.querySelectorAll('[data-lp-slot]');
+      var exTitle = q('[data-lp-ex-title]');
+      var exSteps = q('[data-lp-ex-steps]');
+      var exLang = q('[data-lp-ex-lang]');
+      var exCode = q('[data-lp-ex-code]');
+      var exLink = q('[data-lp-ex-link]');
+
+      function render(key) {
+        var m = MODES[key];
+        if (!m) return;
+
+        each(modeBtns, function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-lp-mode') === key ? 'true' : 'false');
+        });
+
+        each(clients, function (g) {
+          g.classList.toggle('is-on', g.getAttribute('data-lp-client') === m.client);
+        });
+        var cy = CLIENT_Y[m.client];
+        if (pathIn) pathIn.setAttribute('d', 'M240 ' + cy + ' C280 ' + cy + ' 280 156 316 156');
+
+        var outIdx = 0;
+        each(slots, function (g, i) {
+          var s = m.slots[i];
+          var nameEl = g.querySelector('[data-lp-slot-name]');
+          var portEl = g.querySelector('[data-lp-slot-port]');
+          if (nameEl) nameEl.textContent = s.name;
+          if (portEl) portEl.textContent = s.port;
+          g.classList.toggle('is-on', Boolean(s.on));
+          if (s.on && pathOut[outIdx]) {
+            pathOut[outIdx].setAttribute('d', 'M684 156 C722 156 722 ' + SLOT_Y[i] + ' 760 ' + SLOT_Y[i]);
+            pathOut[outIdx].style.display = '';
+            outIdx++;
+          }
+        });
+        for (var p = outIdx; p < pathOut.length; p++) {
+          if (pathOut[p]) pathOut[p].style.display = 'none';
+        }
+
+        if (svgName) svgName.textContent = m.name;
+        if (svgBadge) svgBadge.textContent = m.badge;
+        if (svgAddr) svgAddr.textContent = m.addr;
+        if (svgTitle) svgTitle.textContent = m.summary;
+
+        if (exTitle) exTitle.textContent = m.title;
+        if (exSteps) {
+          while (exSteps.firstChild) exSteps.removeChild(exSteps.firstChild);
+          each(m.steps, function (step) {
+            var li = document.createElement('li');
+            setRichText(li, step);
+            exSteps.appendChild(li);
+          });
+        }
+        if (exLang) exLang.textContent = m.lang;
+        if (exCode) exCode.textContent = m.code;
+        if (exLink) {
+          exLink.setAttribute('href', m.link);
+          exLink.textContent = m.linkText;
+        }
+      }
+
+      each(modeBtns, function (btn) {
+        btn.addEventListener('click', function () {
+          render(btn.getAttribute('data-lp-mode'));
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -6,22 +6,39 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
 	// Subnet is the only prefix the Mac routes into the tunnel.
 	Subnet = "10.254.253.0/24"
+	// ReleaseAfter is how long an address stays reserved after its container
+	// is removed. A recreate within that time gets the same address back.
+	ReleaseAfter = 180 * 24 * time.Hour
 	// Domain is the DNS zone for container names.
 	Domain = "wha.internal"
 
 	labelProject = "com.docker.compose.project"
 	labelService = "com.docker.compose.service"
 	labelNumber  = "com.docker.compose.container-number"
+
+	// sourceContainer is the name taken from the container name.
+	// sourceCompose is the name taken from Compose project and service labels.
+	// Compose wins when both produce the same DNS name.
+	sourceContainer = "container"
+	sourceCompose   = "compose"
+
+	// certificateContainer is the container's own certificate on TCP 443.
+	// certificateWhalias is the Whalias certificate presented by the proxy.
+	certificateContainer = "container"
+	certificateWhalias   = "whalias"
 )
 
 // Identity is the compose project, service, and container number when those
@@ -37,24 +54,38 @@ func Identity(containerName string, labels map[string]string) string {
 	return "name:" + strings.TrimPrefix(containerName, "/")
 }
 
-// DNSNames returns the names published for a container. A container named web
-// is web.wha.internal. Underscores become hyphens. Compose labels also add
-// service.project.wha.internal. Reserved names are omitted.
-func DNSNames(containerName string, labels map[string]string) []string {
+// DNSNames returns the names published for a container and the source of each
+// name. A container named web is web.wha.internal with source "container".
+// Underscores become hyphens. Compose labels also add
+// service.project.wha.internal with source "compose". When both forms are the
+// same name, "compose" wins. Reserved names are omitted.
+func DNSNames(containerName string, labels map[string]string) ([]string, map[string]string) {
 	var names []string
+	sources := map[string]string{}
 	if host := sanitizeHost(strings.TrimPrefix(containerName, "/")); host != "" {
-		names = appendName(names, host+"."+Domain)
+		fqdn := host + "." + Domain
+		names = appendName(names, fqdn)
+		if key := normalize(fqdn); contains(names, key) {
+			sources[key] = sourceContainer
+		}
 	}
 	project := sanitizeHost(labels[labelProject])
 	service := sanitizeHost(labels[labelService])
 	if project != "" && service != "" {
-		names = appendName(names, service+"."+project+"."+Domain)
+		fqdn := service + "." + project + "." + Domain
+		names = appendName(names, fqdn)
+		if key := normalize(fqdn); contains(names, key) {
+			sources[key] = sourceCompose
+		}
 	}
-	return names
+	if len(sources) == 0 {
+		return names, nil
+	}
+	return names, sources
 }
 
-// Preferred is the name the proxy certificate should use. The compose name
-// wins when both exist.
+// Preferred is the display name when a container has more than one. The
+// compose name wins when both exist. The proxy certificate lists every name.
 func Preferred(names []string) string {
 	best := ""
 	bestDots := -1
@@ -138,18 +169,65 @@ func cleanLabel(s string) string {
 
 // Entry is a snapshot of one allocated identity.
 type Entry struct {
-	Identity string
-	IP       string
-	Bridge   string
+	Identity  string
+	IP        string
+	Bridge    string
+	Container string
+	Running   bool
+	HTTPS     bool
+	HTTPPort  int
+	H2C       bool
+}
+
+// Runtime is the container's current attachment and probe result.
+// An empty Container marks a destroyed container. Its stable address and DNS
+// names stay until Release drops them. Running is true only while Docker
+// reports the container running.
+// HTTPS is true when TCP 443 on the bridge accepted. HTTPPort is the plain
+// HTTP port Whalias names are proxied to. Both may be set. HTTPPort 0 with
+// HTTPS set is pure DNAT pass-through; the proxy is not on that path.
+// H2C is true only when that proxy hop should speak cleartext HTTP/2.
+// The TLS splice to the container's own 443 does not use it.
+type Runtime struct {
+	Container string
+	Running   bool
+	Bridge    string
+	HTTPS     bool
+	HTTPPort  int
+	H2C       bool
+}
+
+// ListedName is one *.wha.internal name the controller can show.
+// URL and Certificate are empty when the probe has no target. URL is
+// https://<name> with no port. Certificate is "whalias" when an HTTP port is
+// proxied, including when 443 also accepts, and "container" only for pure
+// pass-through.
+type ListedName struct {
+	Name        string
+	Container   string
+	Source      string
+	Running     bool
+	Address     string
+	DNAT        string
+	URL         string
+	Certificate string
 }
 
 type allocation struct {
-	Identity string   `json:"identity"`
-	IP       string   `json:"ip"`
-	Names    []string `json:"names"`
-	Primary  string   `json:"primary,omitempty"`
-	Bridge   string   `json:"bridge,omitempty"`
-	HTTPPort int      `json:"httpPort,omitempty"`
+	Identity  string            `json:"identity"`
+	IP        string            `json:"ip"`
+	Names     []string          `json:"names"`
+	Primary   string            `json:"primary,omitempty"`
+	Sources   map[string]string `json:"sources,omitempty"`
+	Container string            `json:"container,omitempty"`
+	Running   bool              `json:"running,omitempty"`
+	Bridge    string            `json:"bridge,omitempty"`
+	HTTPS     bool              `json:"https,omitempty"`
+	HTTPPort  int               `json:"httpPort,omitempty"`
+	H2C       bool              `json:"h2c,omitempty"`
+	// GoneSince is when the container was last seen removed. It is nil while
+	// a container exists for the identity.
+	GoneSince *time.Time `json:"goneSince,omitempty"`
 }
 
 type fileState struct {
@@ -157,12 +235,14 @@ type fileState struct {
 }
 
 // Book is the sticky address table. DNS records survive container destroy so
-// a recreate is not cached as NXDOMAIN. Records never include the bridge address.
+// a recreate is not cached as NXDOMAIN, until Release drops them after
+// ReleaseAfter. Records never include the bridge address.
 type Book struct {
 	mu    sync.RWMutex
 	path  string
 	items map[string]*allocation
 	byIP  map[string]string
+	now   func() time.Time
 }
 
 // Open reads the table at path. A missing file is an empty table. A corrupt
@@ -172,6 +252,7 @@ func Open(path string) (*Book, error) {
 		path:  path,
 		items: map[string]*allocation{},
 		byIP:  map[string]string{},
+		now:   time.Now,
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -196,18 +277,24 @@ func Open(path string) (*Book, error) {
 		if other, dup := b.byIP[ip.String()]; dup {
 			return nil, fmt.Errorf("addresses: %s assigned to %q and %q", ip, other, item.Identity)
 		}
+		item.IP = ip.String()
+		item.Names = normalizeAll(item.Names)
+		if item.Primary != "" {
+			item.Primary = normalize(item.Primary)
+		}
+		item.Container = strings.TrimPrefix(strings.TrimSpace(item.Container), "/")
 		if item.Bridge != "" {
 			if !validBridge(item.Bridge) {
-				item.Bridge, item.HTTPPort = "", 0
+				item.Bridge = ""
 			} else {
 				item.Bridge = net.ParseIP(item.Bridge).To4().String()
 			}
 		}
-		if item.Bridge == "" || item.HTTPPort < 1 || item.HTTPPort > 65535 {
-			item.HTTPPort = 0
+		normalizeRuntime(&item)
+		if item.Container != "" {
+			item.GoneSince = nil
 		}
-		item.IP = ip.String()
-		item.Names = normalizeAll(item.Names)
+		item.Sources = normalizeSources(item.Names, item.Sources)
 		copied := item
 		b.items[item.Identity] = &copied
 		b.byIP[item.IP] = item.Identity
@@ -218,21 +305,24 @@ func Open(path string) (*Book, error) {
 // Upsert allocates a stable address for identity if needed, publishes names to
 // that address, and persists the table before it returns. The bridge address
 // is not part of the DNS record.
-func (b *Book) Upsert(identity string, names []string) (net.IP, error) {
+func (b *Book) Upsert(identity string, names []string, sources map[string]string) (net.IP, error) {
 	if identity == "" {
 		return nil, errors.New("address: empty identity")
 	}
 	names = normalizeAll(names)
+	sources = normalizeSources(names, sources)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	item := b.items[identity]
 	created := false
+	var reclaimed *allocation
 	if item == nil {
-		ip, err := b.allocateLocked()
+		ip, old, err := b.allocateLocked()
 		if err != nil {
 			return nil, err
 		}
+		reclaimed = old
 		item = &allocation{Identity: identity, IP: ip.String()}
 		b.items[identity] = item
 		b.byIP[item.IP] = identity
@@ -240,7 +330,11 @@ func (b *Book) Upsert(identity string, names []string) (net.IP, error) {
 	}
 	prevNames := append([]string(nil), item.Names...)
 	prevPrimary := item.Primary
+	prevSources := item.Sources
+	prevGone := item.GoneSince
 	item.Names = append([]string(nil), names...)
+	item.Sources = sources
+	item.GoneSince = nil
 	if len(names) > 0 {
 		item.Primary = Preferred(names)
 	}
@@ -248,46 +342,128 @@ func (b *Book) Upsert(identity string, names []string) (net.IP, error) {
 		if created {
 			delete(b.items, identity)
 			delete(b.byIP, item.IP)
+			if reclaimed != nil {
+				b.items[reclaimed.Identity] = reclaimed
+				b.byIP[reclaimed.IP] = reclaimed.Identity
+			}
 		} else {
 			item.Names = prevNames
 			item.Primary = prevPrimary
+			item.Sources = prevSources
+			item.GoneSince = prevGone
 		}
 		return nil, err
+	}
+	if reclaimed != nil {
+		log.Printf("address %s moved from %s to %s: the block was full", item.IP, reclaimed.Identity, identity)
 	}
 	return net.ParseIP(item.IP).To4(), nil
 }
 
-// SetRuntime records the current bridge address and HTTP port used by the
-// proxy. It does not change the stable address or the DNS record. An empty
-// bridge clears the runtime target. A bridge inside the stable subnet, the
-// tunnel, or loopback is refused.
-func (b *Book) SetRuntime(identity, primary, bridge string, httpPort int) error {
-	if bridge != "" {
+// SetRuntime records the container, whether it is running, and the probe
+// result. It does not change the stable address or the DNS names. An empty
+// bridge clears HTTPS and HTTPPort. HTTPS and HTTPPort may both be set: the
+// proxy terminates Whalias names and splices any other server name to the
+// bridge's 443. HTTPS alone is pure pass-through and is not proxied. An empty
+// Container is a removed container: it forces Running false and clears the
+// bridge. A bridge inside the stable subnet, the tunnel, or loopback is
+// refused and leaves the previous runtime in place.
+func (b *Book) SetRuntime(identity string, rt Runtime) error {
+	next := allocation{
+		Container: strings.TrimPrefix(strings.TrimSpace(rt.Container), "/"),
+		Running:   rt.Running,
+		HTTPS:     rt.HTTPS,
+		HTTPPort:  rt.HTTPPort,
+		H2C:       rt.H2C,
+	}
+	if bridge := strings.TrimSpace(rt.Bridge); bridge != "" {
 		if !validBridge(bridge) {
 			return fmt.Errorf("address: %q is not a bridge address", bridge)
 		}
-		bridge = net.ParseIP(bridge).To4().String()
+		next.Bridge = net.ParseIP(bridge).To4().String()
 	}
-	if bridge == "" || httpPort < 1 || httpPort > 65535 {
-		httpPort = 0
-	}
+	normalizeRuntime(&next)
+
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	item := b.items[identity]
 	if item == nil {
 		return fmt.Errorf("address: unknown identity %s", identity)
 	}
-	prevPrimary, prevBridge, prevPort := item.Primary, item.Bridge, item.HTTPPort
-	if primary != "" {
-		item.Primary = normalize(primary)
+	prevContainer, prevRunning := item.Container, item.Running
+	prevBridge, prevHTTPS, prevPort, prevH2C := item.Bridge, item.HTTPS, item.HTTPPort, item.H2C
+	prevGone := item.GoneSince
+	item.Container = next.Container
+	item.Running = next.Running
+	item.Bridge = next.Bridge
+	item.HTTPS = next.HTTPS
+	item.HTTPPort = next.HTTPPort
+	item.H2C = next.H2C
+	if item.Container != "" {
+		item.GoneSince = nil
+	} else if item.GoneSince == nil {
+		now := b.now().UTC()
+		item.GoneSince = &now
 	}
-	item.Bridge = bridge
-	item.HTTPPort = httpPort
 	if err := b.saveLocked(); err != nil {
-		item.Primary, item.Bridge, item.HTTPPort = prevPrimary, prevBridge, prevPort
+		item.Container, item.Running = prevContainer, prevRunning
+		item.Bridge, item.HTTPS, item.HTTPPort, item.H2C = prevBridge, prevHTTPS, prevPort, prevH2C
+		item.GoneSince = prevGone
 		return err
 	}
 	return nil
+}
+
+// Release drops identities whose container has been gone for ReleaseAfter.
+// Their names stop resolving and their addresses can be handed out again.
+// An identity with no container and no recorded time starts its clock now,
+// so a table written before GoneSince existed is not released at once.
+// It returns the released addresses.
+func (b *Book) Release() ([]string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now().UTC()
+	var released []*allocation
+	var started []*allocation
+	for _, item := range b.items {
+		if item.Container != "" {
+			continue
+		}
+		if item.GoneSince == nil {
+			started = append(started, item)
+			continue
+		}
+		if now.Sub(*item.GoneSince) >= ReleaseAfter {
+			released = append(released, item)
+		}
+	}
+	if len(released) == 0 && len(started) == 0 {
+		return nil, nil
+	}
+	for _, item := range started {
+		t := now
+		item.GoneSince = &t
+	}
+	for _, item := range released {
+		delete(b.items, item.Identity)
+		delete(b.byIP, item.IP)
+	}
+	if err := b.saveLocked(); err != nil {
+		for _, item := range started {
+			item.GoneSince = nil
+		}
+		for _, item := range released {
+			b.items[item.Identity] = item
+			b.byIP[item.IP] = item.Identity
+		}
+		return nil, err
+	}
+	ips := make([]string, 0, len(released))
+	for _, item := range released {
+		ips = append(ips, item.IP)
+	}
+	sort.Strings(ips)
+	return ips, nil
 }
 
 // Records is the DNS callback. It returns stable addresses only.
@@ -325,9 +501,14 @@ func (b *Book) Entries() []Entry {
 	out := make([]Entry, 0, len(b.items))
 	for _, item := range b.items {
 		out = append(out, Entry{
-			Identity: item.Identity,
-			IP:       item.IP,
-			Bridge:   item.Bridge,
+			Identity:  item.Identity,
+			IP:        item.IP,
+			Bridge:    item.Bridge,
+			Container: item.Container,
+			Running:   item.Running,
+			HTTPS:     item.HTTPS,
+			HTTPPort:  item.HTTPPort,
+			H2C:       item.H2C,
 		})
 	}
 	for i := 1; i < len(out); i++ {
@@ -340,22 +521,66 @@ func (b *Book) Entries() []Entry {
 	return out
 }
 
-// Lookup is the proxy callback. name is the certificate name, bridge is the
-// current container address on a project network, and httpPort is the port
-// Probe selected.
-func (b *Book) Lookup(dst net.IP) (name, bridge string, httpPort int, ok bool) {
+// Lookup is the proxy callback. names are every DNS name for the container,
+// copied so the caller can sign a certificate that matches a secondary name
+// as well as the primary. passThrough is true when TCP 443 on the bridge
+// also accepted, so a server name that is not in names is spliced there.
+// h2c is true when the terminating hop to httpPort should speak cleartext
+// HTTP/2. ok is false when the container is not proxied, including pure
+// pass-through where HTTPS is set and HTTPPort is 0.
+func (b *Book) Lookup(dst net.IP) (names []string, bridge string, httpPort int, passThrough bool, h2c bool, ok bool) {
 	ip := dst.To4()
 	if ip == nil {
-		return "", "", 0, false
+		return nil, "", 0, false, false, false
 	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	id := b.byIP[ip.String()]
 	item := b.items[id]
-	if item == nil || item.Primary == "" || !validBridge(item.Bridge) || item.HTTPPort < 1 || item.HTTPPort > 65535 {
-		return "", "", 0, false
+	if item == nil || !validBridge(item.Bridge) || item.HTTPPort < 1 || item.HTTPPort > 65535 {
+		return nil, "", 0, false, false, false
 	}
-	return item.Primary, item.Bridge, item.HTTPPort, true
+	names = append([]string(nil), item.Names...)
+	if len(names) == 0 && item.Primary != "" {
+		names = []string{item.Primary}
+	}
+	if len(names) == 0 {
+		return nil, "", 0, false, false, false
+	}
+	return names, item.Bridge, item.HTTPPort, item.HTTPS, item.H2C, true
+}
+
+// ListedNames returns one row per published name for containers that still
+// exist. Destroyed containers stay in the table for DNS and are omitted here.
+// Rows are ordered by name, then address, then container.
+func (b *Book) ListedNames() []ListedName {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	var out []ListedName
+	for _, item := range b.items {
+		if item.Container == "" {
+			continue
+		}
+		for _, name := range item.Names {
+			src := sourceContainer
+			if item.Sources[name] == sourceCompose {
+				src = sourceCompose
+			}
+			link, cert := openTarget(name, item.Bridge, item.HTTPS, item.HTTPPort)
+			out = append(out, ListedName{
+				Name:        name,
+				Container:   item.Container,
+				Source:      src,
+				Running:     item.Running,
+				Address:     item.IP,
+				DNAT:        item.Bridge,
+				URL:         link,
+				Certificate: cert,
+			})
+		}
+	}
+	sortListed(out)
+	return out
 }
 
 var (
@@ -382,15 +607,33 @@ func validBridge(s string) bool {
 		!ip.IsLoopback() && !ip.IsUnspecified() && !ip.IsMulticast() && !ip.Equal(net.IPv4bcast)
 }
 
-func (b *Book) allocateLocked() (net.IP, error) {
+// allocateLocked returns the lowest free address. When none is free it takes
+// the address of the identity whose container has been gone the longest, and
+// returns that identity so a failed save can put it back.
+func (b *Book) allocateLocked() (net.IP, *allocation, error) {
 	for host := 1; host <= 254; host++ {
 		ip := net.IPv4(10, 254, 253, byte(host)).To4()
 		if _, used := b.byIP[ip.String()]; used {
 			continue
 		}
-		return ip, nil
+		return ip, nil, nil
 	}
-	return nil, errors.New("address block 10.254.253.0/24 is full")
+	var oldest *allocation
+	for _, item := range b.items {
+		if item.Container != "" || item.GoneSince == nil {
+			continue
+		}
+		if oldest == nil || item.GoneSince.Before(*oldest.GoneSince) ||
+			(item.GoneSince.Equal(*oldest.GoneSince) && item.Identity < oldest.Identity) {
+			oldest = item
+		}
+	}
+	if oldest == nil {
+		return nil, nil, errors.New("address block 10.254.253.0/24 is full")
+	}
+	delete(b.items, oldest.Identity)
+	delete(b.byIP, oldest.IP)
+	return net.ParseIP(oldest.IP).To4(), oldest, nil
 }
 
 func (b *Book) saveLocked() error {
@@ -438,6 +681,78 @@ func (b *Book) saveLocked() error {
 	}
 	ok = true
 	return nil
+}
+
+// normalizeRuntime makes a stored runtime consistent.
+// An empty container is absent: it is not running and has no bridge.
+// An empty bridge has no probe target. HTTPS and HTTPPort may both be set.
+func normalizeRuntime(item *allocation) {
+	if item.Container == "" {
+		item.Running = false
+		item.Bridge = ""
+	}
+	if item.Bridge == "" {
+		item.HTTPS = false
+		item.HTTPPort = 0
+	}
+	if item.HTTPPort < 1 || item.HTTPPort > 65535 {
+		item.HTTPPort = 0
+	}
+	if item.HTTPPort == 0 {
+		item.H2C = false
+	}
+}
+
+func normalizeSources(names []string, sources map[string]string) map[string]string {
+	if len(names) == 0 {
+		return nil
+	}
+	folded := map[string]string{}
+	for key, src := range sources {
+		folded[normalize(key)] = src
+	}
+	out := make(map[string]string, len(names))
+	for _, name := range names {
+		src := sourceContainer
+		if folded[name] == sourceCompose {
+			src = sourceCompose
+		}
+		out[name] = src
+	}
+	return out
+}
+
+func openTarget(name, bridge string, https bool, httpPort int) (url, certificate string) {
+	if bridge == "" || name == "" {
+		return "", ""
+	}
+	if httpPort > 0 {
+		return "https://" + name, certificateWhalias
+	}
+	if https {
+		return "https://" + name, certificateContainer
+	}
+	return "", ""
+}
+
+func sortListed(rows []ListedName) {
+	for i := 1; i < len(rows); i++ {
+		j := i
+		for j > 0 && listedBefore(rows[j], rows[j-1]) {
+			rows[j-1], rows[j] = rows[j], rows[j-1]
+			j--
+		}
+	}
+}
+
+func listedBefore(a, b ListedName) bool {
+	if a.Name != b.Name {
+		return a.Name < b.Name
+	}
+	if a.Address != b.Address {
+		return a.Address < b.Address
+	}
+	return a.Container < b.Container
 }
 
 func normalizeAll(names []string) []string {

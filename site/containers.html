@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuring Containers — Whalias</title>
+  <meta name="description" content="How Whalias names your containers, which Docker networks it uses, how HTTPS and ports work, the two optional labels, and copy-ready recipes for Compose, Vite, gRPC, and nginx.">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('whalias-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+      try {
+        var OS_KEY = 'whalias-os';
+        var NAME_PREFIX = 'whalias:';
+        var VALID_OS = { macos: true, linux: true, windows: true };
+        var now = Date.now();
+        var os = '';
+        var hash = '';
+        try {
+          hash = String(location.hash || '').replace(/^#/, '');
+          hash = decodeURIComponent(hash);
+        } catch (e) {}
+        if (VALID_OS[hash] === true) {
+          os = hash;
+          var json = JSON.stringify({ os: os, exp: now + 64800000 });
+          try { localStorage.setItem(OS_KEY, json); } catch (e) {}
+          try { sessionStorage.setItem(OS_KEY, json); } catch (e) {}
+          try {
+            if (!window.name || window.name.indexOf(NAME_PREFIX) === 0) {
+              window.name = NAME_PREFIX + json;
+            }
+          } catch (e) {}
+        } else {
+          var raws = [];
+          try { raws.push(localStorage.getItem(OS_KEY)); } catch (e) {}
+          try { raws.push(sessionStorage.getItem(OS_KEY)); } catch (e) {}
+          try {
+            var winName = String(window.name || '');
+            if (winName.indexOf(NAME_PREFIX) === 0) raws.push(winName.slice(NAME_PREFIX.length));
+          } catch (e) {}
+          var best = null;
+          var foundAny = false;
+          for (var i = 0; i < raws.length; i++) {
+            if (!raws[i]) continue;
+            foundAny = true;
+            var pref = null;
+            try { pref = JSON.parse(raws[i]); } catch (e) {}
+            if (pref && VALID_OS[pref.os] === true && typeof pref.exp === 'number' && isFinite(pref.exp) && (!best || pref.exp > best.exp)) {
+              best = pref;
+            }
+          }
+          if (best && now < best.exp) {
+            os = best.os;
+          } else if (foundAny) {
+            try { localStorage.removeItem(OS_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(OS_KEY); } catch (e) {}
+            try {
+              if (String(window.name || '').indexOf(NAME_PREFIX) === 0) window.name = '';
+            } catch (e) {}
+          }
+        }
+        if (!os) {
+          var nav = window.navigator || {};
+          var sources = [];
+          try {
+            if (nav.userAgentData && nav.userAgentData.platform) sources.push(nav.userAgentData.platform);
+          } catch (e) {}
+          sources.push(nav.platform, nav.userAgent);
+          for (var s = 0; s < sources.length && !os; s++) {
+            var platform = String(sources[s] || '');
+            if (!platform) continue;
+            if (/win/i.test(platform)) {
+              os = 'windows';
+            } else if (/mac|iphone|ipad|ipod/i.test(platform)) {
+              os = 'macos';
+            } else if (/linux|x11|cros|chrome ?os|android/i.test(platform)) {
+              os = 'linux';
+            }
+          }
+          if (!os) os = 'macos';
+        }
+        root.setAttribute('data-os', os);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    .page-eyebrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .zero-config-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.875rem;
+      margin: 1.5rem 0 1.75rem;
+    }
+
+    .zero-step-card {
+      padding: 1rem 1.1rem;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .zero-step-top {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.45rem;
+      font-weight: 660;
+      font-size: 0.9rem;
+      color: var(--ink);
+    }
+
+    .zero-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .zero-step-card p {
+      margin: 0;
+      font-size: 0.855rem;
+      line-height: 1.52;
+      color: var(--ink-secondary);
+    }
+
+    /* Simulator layout & blueprint surfaces */
+    .sim-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 1rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-title-group {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .sim-title-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      color: var(--accent);
+    }
+
+    .sim-title-text {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.25;
+    }
+
+    .sim-subtitle-text {
+      font-size: 0.77rem;
+      color: var(--ink-subtle);
+    }
+
+    .sim-seg {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      gap: 3px;
+    }
+
+    .sim-seg-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .sim-seg-btn:hover {
+      color: var(--ink);
+    }
+
+    .sim-seg-btn[aria-pressed="true"] {
+      background: var(--bg-elevated);
+      color: var(--accent);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .sim-quick-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .sim-quick-label {
+      font-size: 0.75rem;
+      font-weight: 650;
+      color: var(--ink-subtle);
+      margin-right: 0.15rem;
+    }
+
+    .sim-chip {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      line-height: 1.45;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+    }
+
+    .sim-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .sim-form-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .sim-col-12 {
+      grid-column: span 12;
+    }
+
+    .sim-col-5 {
+      grid-column: span 5;
+    }
+
+    .sim-col-4 {
+      grid-column: span 4;
+    }
+
+    .sim-col-3 {
+      grid-column: span 3;
+    }
+
+    .sim-col-2 {
+      grid-column: span 2;
+    }
+
+    .sim-preset-note {
+      margin: 0 0 1.05rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--ink-secondary);
+    }
+
+    .sim-results-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin-top: 0.25rem;
+    }
+
+    .sim-panel {
+      padding: 1rem 1.1rem;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .sim-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-subtle);
+    }
+
+    .sim-host-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .sim-host-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .sim-host-item.is-preferred {
+      border-color: var(--border-strong);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .sim-host-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+
+    .sim-host-fqdn {
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--ink);
+      word-break: break-all;
+    }
+
+    .sim-host-sub {
+      font-size: 0.75rem;
+      color: var(--ink-subtle);
+      line-height: 1.4;
+    }
+
+    .sim-host-badges {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .sim-kv-list {
+      display: grid;
+      gap: 0.5rem;
+      margin: 0;
+    }
+
+    .sim-kv-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.35rem 0.75rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px dashed var(--border);
+      font-size: 0.82rem;
+    }
+
+    .sim-kv-row:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .sim-kv-key {
+      color: var(--ink-subtle);
+      font-weight: 500;
+    }
+
+    .sim-kv-val {
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--ink);
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .sim-kv-val.is-url {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .sim-alert {
+      margin-top: 0.85rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--warn-border);
+      border-left-width: 3px;
+      background: var(--warn-soft);
+      color: var(--ink);
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    .sim-alert.is-danger {
+      border-color: var(--danger-border);
+      border-left-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .sim-alert.is-info {
+      border-color: var(--border-strong);
+      border-left-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .sim-alert strong {
+      color: var(--ink);
+    }
+
+    .sim-snippet-wrap {
+      margin-top: 1rem;
+    }
+
+    .sim-snippet-wrap .code-block {
+      margin: 0;
+    }
+
+    .tls-modes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.9rem;
+      margin: 1.25rem 0 1.5rem;
+    }
+
+    .tls-mode-card {
+      padding: 1.05rem 1.15rem;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .tls-mode-card h4 {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--ink);
+    }
+
+    .tls-mode-card p {
+      margin: 0;
+      font-size: 0.845rem;
+      line-height: 1.55;
+      color: var(--ink-secondary);
+    }
+
+    @media (max-width: 780px) {
+      .sim-col-5,
+      .sim-col-4,
+      .sim-col-3,
+      .sim-col-2 {
+        grid-column: span 6;
+      }
+      .sim-results-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .sim-kv-val {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .sim-col-5,
+      .sim-col-4,
+      .sim-col-3,
+      .sim-col-2 {
+        grid-column: span 12;
+      }
+    }
+  </style>
+  <script src="./assets/site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./index.html" aria-label="Whalias home">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+          <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+        </svg>
+        <span class="brand-name">Whalias</span>
+        <span class="brand-domain">.wha.internal</span>
+      </a>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a class="nav-link" href="./index.html">Overview</a>
+        <a class="nav-link" href="./docs.html">Docs</a>
+        <a class="nav-link" href="./install.html">Install</a>
+        <a class="nav-link" href="./running.html">Running</a>
+        <a class="nav-link" href="./containers.html" aria-current="page">Containers</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Search docs</span>
+          <kbd>/</kbd>
+        </button>
+        <a class="header-ext" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">Releases</a>
+        <a class="header-github" href="https://github.com/whalias/whalias" target="_blank" rel="noopener" aria-label="Whalias on GitHub">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" aria-label="Documentation">
+      <div class="sidebar-group">
+        <div class="sidebar-heading">Getting Started</div>
+        <a class="sidebar-link" href="./docs.html">Overview</a>
+        <a class="sidebar-link" href="./install.html">Installation</a>
+        <div class="sidebar-sublinks">
+          <a class="sidebar-sublink" href="./install.html#macos">macOS</a>
+          <a class="sidebar-sublink" href="./install.html#linux">Linux <span class="badge badge-planned">Planned</span></a>
+          <a class="sidebar-sublink" href="./install.html#windows">Windows <span class="badge badge-planned">Planned</span></a>
+        </div>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-heading">Using Whalias</div>
+        <a class="sidebar-link" href="./running.html">Running Whalias</a>
+        <div class="sidebar-sublinks">
+          <a class="sidebar-sublink" href="./running.html#macos-app">Window and menu bar</a>
+          <a class="sidebar-sublink" href="./running.html#settings">Settings</a>
+          <a class="sidebar-sublink" href="./running.html#cli">Command line</a>
+          <a class="sidebar-sublink" href="./running.html#troubleshooting">Troubleshooting</a>
+        </div>
+        <a class="sidebar-link" href="./containers.html" aria-current="page">Configuring Containers</a>
+        <div class="sidebar-sublinks">
+          <a class="sidebar-sublink" href="./containers.html#simulator">Name preview</a>
+          <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
+          <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
+          <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+          <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
+          <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
+        </div>
+      </div>
+      <div class="sidebar-group">
+        <div class="sidebar-heading">Project</div>
+        <a class="sidebar-link" href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
+        <a class="sidebar-link" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases &nearr;</a>
+      </div>
+    </aside>
+
+    <main id="main-content" class="docs-main">
+      <article class="docs-prose">
+        <div class="page-eyebrow">
+          <span class="badge badge-navy">Container Configuration</span>
+          <span class="badge badge-shipped">Available on macOS</span>
+          <span class="badge badge-mono">*.wha.internal</span>
+        </div>
+
+        <h1>Configuring Containers</h1>
+        <p class="lead">
+          Most Compose projects work with Whalias as they are. Each container gets its own address, so you can drop <code>ports:</code> mappings, run several projects that all use <code>:3000</code> or <code>:5432</code>, and still get trusted HTTPS.
+        </p>
+
+        <div class="zero-config-grid">
+          <div class="zero-step-card">
+            <div class="zero-step-top">
+              <span class="zero-step-num">1</span>
+              <span>Skip <code>-p</code> and <code>ports:</code></span>
+            </div>
+            <p>You don't need them to reach a container from your Mac. Existing mappings keep working if you'd rather leave them in.</p>
+          </div>
+          <div class="zero-step-card">
+            <div class="zero-step-top">
+              <span class="zero-step-num">2</span>
+              <span>Listen on <code>0.0.0.0</code></span>
+            </div>
+            <p>Whalias reaches your app over the Docker network. A server listening only on <code>127.0.0.1</code> inside the container can't be reached.</p>
+          </div>
+          <div class="zero-step-card">
+            <div class="zero-step-top">
+              <span class="zero-step-num">3</span>
+              <span>Start it and connect</span>
+            </div>
+            <p>Run <code>docker compose up -d</code>, then open <code>https://&lt;service&gt;.&lt;project&gt;.wha.internal</code> or connect to <code>db.&lt;project&gt;.wha.internal:5432</code>.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            Labels
+          </div>
+          <p>
+            Most containers don't need any. Whalias has two optional labels: <code>dev.whalias.http-port</code> tells it which port your website uses, and <code>dev.whalias.upstream: "h2c"</code> is for gRPC servers. Both are covered below.
+          </p>
+          <p>
+            Your <code>.wha.internal</code> names come from the Compose service and project, or from the container name. To use a domain of your own as well, see <a href="#hybrid-sni">Your own certificate alongside Whalias</a>.
+          </p>
+        </div>
+
+        <!-- ================================================================
+             2. Interactive Container Config & Routing Simulator (#simulator)
+             ================================================================ -->
+        <h2 id="simulator">Name preview</h2>
+        <p>
+          Type in a project and service, or a container name, to see the names Whalias will give it, how HTTPS will work, and a config snippet you can copy.
+        </p>
+
+        <div class="simulator-card" id="whalias-sim">
+          <div class="sim-header">
+            <div class="sim-title-group">
+              <span class="sim-title-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M7 8l3 3-3 3M13 14h4"/></svg>
+              </span>
+              <div>
+                <div class="sim-title-text">Name preview</div>
+                <div class="sim-subtitle-text">Names, HTTPS, and a config snippet for one container</div>
+              </div>
+            </div>
+
+            <div class="sim-seg" role="group" aria-label="Launch mode">
+              <button type="button" class="sim-seg-btn" data-sim-tool="compose" aria-pressed="true">Docker Compose</button>
+              <button type="button" class="sim-seg-btn" data-sim-tool="run" aria-pressed="false">docker run</button>
+            </div>
+          </div>
+
+          <div class="sim-quick-bar" aria-label="Quick example presets">
+            <span class="sim-quick-label">Try:</span>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-web">Web app</button>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-vite">Vite :5173</button>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-grpc">gRPC :50051</button>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-hybrid">Own certificate + Whalias</button>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-db">Postgres :5432</button>
+            <button type="button" class="sim-chip" data-sim-scenario="compose-scale">Second copy of a service</button>
+            <button type="button" class="sim-chip" data-sim-scenario="run-devnet">docker run on a network</button>
+            <button type="button" class="sim-chip" data-sim-scenario="run-bridge">docker run, default network</button>
+          </div>
+
+          <div class="sim-form-grid">
+            <div class="field sim-col-12">
+              <label class="field-label" for="sim-preset">
+                <span>What's in the container</span>
+                <span class="badge badge-mono" id="sim-probe-badge">No labels</span>
+              </label>
+              <select class="select" id="sim-preset">
+                <option value="web">Web app on a common port (3000, 80, &hellip;)</option>
+                <option value="custom-http">Dev server on another port (Vite on 5173)</option>
+                <option value="grpc">gRPC server (port 50051)</option>
+                <option value="byo-tls">Server with its own HTTPS certificate (port 443)</option>
+                <option value="hybrid-sni">Own certificate on 443, plus plain HTTP on 8080</option>
+                <option value="tcp-db">Database or other service (Postgres on 5432)</option>
+              </select>
+            </div>
+
+            <div class="field sim-col-4" id="sim-project-field">
+              <label class="field-label" for="sim-project">
+                <span>Project</span>
+                <span class="field-hint">usually the folder name</span>
+              </label>
+              <input class="input mono" type="text" id="sim-project" value="bookstore" placeholder="bookstore" autocomplete="off" spellcheck="false">
+            </div>
+
+            <div class="field sim-col-3" id="sim-name-field">
+              <label class="field-label" for="sim-name">
+                <span id="sim-name-label">Service</span>
+                <span class="field-hint" id="sim-name-hint"><code>services.&lt;name&gt;</code></span>
+              </label>
+              <input class="input mono" type="text" id="sim-name" value="web" placeholder="web" autocomplete="off" spellcheck="false">
+            </div>
+
+            <div class="field sim-col-2" id="sim-replica-field">
+              <label class="field-label" for="sim-replica">
+                <span>Copy #</span>
+                <span class="field-hint">with <code>--scale</code></span>
+              </label>
+              <input class="input mono" type="number" id="sim-replica" min="1" max="99" value="1" placeholder="1">
+            </div>
+
+            <div class="field sim-col-5" id="sim-network-field" hidden>
+              <label class="field-label" for="sim-network">
+                <span>Network</span>
+                <span class="field-hint"><code>--network</code></span>
+              </label>
+              <select class="select mono" id="sim-network">
+                <option value="devnet">devnet (a network you created)</option>
+                <option value="internal-net">internal-net (created with --internal)</option>
+                <option value="bridge">bridge (Docker's default)</option>
+                <option value="host">host</option>
+                <option value="none">none</option>
+              </select>
+            </div>
+
+            <div class="field sim-col-3" id="sim-port-field">
+              <label class="field-label" for="sim-port">
+                <span id="sim-port-label">Port</span>
+                <span class="field-hint" id="sim-port-hint">on <code>0.0.0.0</code></span>
+              </label>
+              <input class="input mono" type="number" id="sim-port" min="1" max="65535" value="3000">
+            </div>
+          </div>
+
+          <div class="sim-preset-note" id="sim-preset-desc"></div>
+
+          <div class="sim-results-grid" aria-live="polite">
+            <div class="sim-panel">
+              <div class="sim-panel-head">
+                <span>Names</span>
+                <span class="mono" id="sim-ip-pill">Own address</span>
+              </div>
+              <ul class="sim-host-list" id="sim-host-list"></ul>
+            </div>
+
+            <div class="sim-panel">
+              <div class="sim-panel-head">
+                <span>HTTPS and ports</span>
+                <span class="badge" id="sim-cert-badge">Whalias certificate</span>
+              </div>
+              <div class="sim-kv-list" id="sim-routing-kv"></div>
+            </div>
+          </div>
+
+          <div id="sim-alerts"></div>
+
+          <div class="sim-snippet-wrap">
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang" id="sim-code-lang">compose.yaml</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code id="sim-code-output"></code></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             3. Naming, Sanitization & Sticky IPv4s (#naming)
+             ================================================================ -->
+        <h2 id="naming">Container names</h2>
+        <p>
+          Every name ends in <code>.wha.internal</code>. The <code>.internal</code> ending is set aside for private networks, so it can't belong to a real website.
+        </p>
+
+        <h3 id="derived-names">The names you get</h3>
+        <ul>
+          <li><strong>Compose containers</strong> get <code>&lt;service&gt;.&lt;project&gt;.wha.internal</code>, for example <code>web.bookstore.wha.internal</code>, plus a name made from the container name, such as <code>bookstore-web-1.wha.internal</code>.</li>
+          <li><strong>Other containers</strong> get a name made from the container name, such as <code>redis.wha.internal</code> for <code>docker run --name redis</code>.</li>
+        </ul>
+        <p>
+          All of a container's names work at the same time, in your browser, in <code>whalias ls</code>, and on its HTTPS certificate.
+        </p>
+
+        <h3 id="sanitization-rules">How names are cleaned up</h3>
+        <p>
+          Names are made lowercase, and characters that can't go in a web address, such as underscores and spaces, become hyphens. A dot in a name starts a new part of the address. Very long names are shortened.
+        </p>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Container or service name</th>
+                <th>Whalias name</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>MyApp</code></td>
+                <td><code>myapp.wha.internal</code></td>
+              </tr>
+              <tr>
+                <td><code>vite_app</code></td>
+                <td><code>vite-app.wha.internal</code></td>
+              </tr>
+              <tr>
+                <td><code>__my__api__</code></td>
+                <td><code>my-api.wha.internal</code></td>
+              </tr>
+              <tr>
+                <td><code>api.v2</code></td>
+                <td><code>api.v2.wha.internal</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The name <code>whalias</code> belongs to Whalias itself, so a container called <code>whalias</code> doesn't get a name.
+        </p>
+
+        <h3 id="sticky-ips">Addresses that stay put</h3>
+        <p>
+          Each container gets its own address from Whalias and keeps it. When you run <code>docker compose down</code> and <code>up</code> again, or recreate a container, Docker gives it a new internal address, but its Whalias name and address stay the same. Open browser tabs, database connections, and <code>/etc/hosts</code> entries keep working.
+        </p>
+        <p>
+          Whalias tells containers apart by project, service, and number for Compose, and by container name otherwise. Recreate <code>web</code> in <code>bookstore</code> and it gets its old address back. An address stays reserved after you remove its container, so bringing the project back months later still gives you the same address. Once a container has been gone for 180 days, Whalias lets its address go and its names stop resolving. A stopped container keeps its address. Whalias has 254 addresses. If they are all taken, a new container gets the address of the container that has been gone the longest.
+        </p>
+
+        <h3 id="scaled-replicas">Scaled services</h3>
+        <p>
+          With <code>docker compose up -d --scale web=2</code>, each copy gets its own name and address, such as <code>demo-web-1.wha.internal</code> and <code>demo-web-2.wha.internal</code>. The service name <code>web.demo.wha.internal</code> points to all of them. To open one copy with <code>whalias open</code>, use its own name.
+        </p>
+
+        <!-- ================================================================
+             4. Docker Networks & Standalone docker run (#networks)
+             ================================================================ -->
+        <h2 id="networks">Docker networks</h2>
+        <p>
+          Whalias reaches your containers by joining the Docker networks they're on. It joins networks you or Compose create on its own, shortly after they appear.
+        </p>
+
+        <div class="callout callout-warn">
+          <div class="callout-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg>
+            Give <code>docker run</code> containers a network
+          </div>
+          <p>
+            Compose creates a network for each project, so Compose containers work as they are. A plain <code>docker run</code> puts the container on Docker's default network, which Whalias doesn't join. The container still shows up with a name, but nothing answers and it has no link. Create a network once and use it for your <code>docker run</code> containers:
+          </p>
+          <p>
+            <code>docker network create devnet</code>, then <code>docker run -d --name web --network devnet nginx</code>.
+          </p>
+        </div>
+
+        <h3 id="joined-vs-skipped">Which networks Whalias joins</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Network</th>
+                <th>Joined?</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Compose project networks</td>
+                <td><span class="badge badge-shipped">Joined</span></td>
+                <td>Created by <code>docker compose up</code>.</td>
+              </tr>
+              <tr>
+                <td>Networks you create (<code>docker network create</code>)</td>
+                <td><span class="badge badge-shipped">Joined</span></td>
+                <td>Including <code>--internal</code> networks. Containers on those still can't reach the internet.</td>
+              </tr>
+              <tr>
+                <td>Docker's default network</td>
+                <td><span class="badge">Not joined</span></td>
+                <td>Put <code>docker run</code> containers on a network you create.</td>
+              </tr>
+              <tr>
+                <td><code>host</code> and <code>none</code></td>
+                <td><span class="badge">Not joined</span></td>
+                <td>Whalias can't reach containers that use these.</td>
+              </tr>
+              <tr>
+                <td>IPv6-only networks, or networks using addresses Whalias needs</td>
+                <td><span class="badge">Not joined</span></td>
+                <td>Rare. Create the network with a different address range if this happens.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          To keep Whalias off a network, run <code>docker network disconnect &lt;network&gt; whalias</code>. Whalias stays off that network until the network is removed. Run <code>docker network connect &lt;network&gt; whalias</code> to undo it.
+        </p>
+
+        <div class="callout callout-tip">
+          <div class="callout-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            Have dev servers listen on <code>0.0.0.0</code>
+          </div>
+          <p>
+            Many dev servers listen only on <code>127.0.0.1</code> by default, which can't be reached from outside the container. Here's the flag for common ones:
+          </p>
+          <ul>
+            <li><strong>Vite:</strong> <code>vite --host 0.0.0.0</code> &nbsp;&middot;&nbsp; <strong>Astro:</strong> <code>astro dev --host 0.0.0.0</code> &nbsp;&middot;&nbsp; <strong>Next.js:</strong> <code>next dev -H 0.0.0.0</code></li>
+            <li><strong>Flask:</strong> <code>flask run --host=0.0.0.0</code> &nbsp;&middot;&nbsp; <strong>Django:</strong> <code>python manage.py runserver 0.0.0.0:8000</code> &nbsp;&middot;&nbsp; <strong>Rails:</strong> <code>rails s -b 0.0.0.0</code></li>
+          </ul>
+        </div>
+
+        <p>
+          Whalias works with anything that runs over TCP, on any port: websites, WebSockets, Postgres, MySQL, Redis, SSH, and gRPC. UDP services aren't supported yet.
+        </p>
+
+        <!-- ================================================================
+             5. HTTP Port Probing, dev.whalias.http-port & Three TLS Modes
+             ================================================================ -->
+        <h2 id="ports-and-tls">HTTPS and ports</h2>
+        <p>
+          Every port your container listens on is reachable at its name right away, with no setup. Whalias also gives the container an <code>https://</code> link when it finds a website in it. To find one, it checks which ports are open, in this order:
+        </p>
+        <ol>
+          <li><strong>Port 443.</strong> If your container serves its own HTTPS, Whalias passes connections straight to it.</li>
+          <li><strong>Ports 80, 8080, 3000, 5000, and 8000.</strong> Whalias uses the first one that's open, adds HTTPS with its own certificate, and forwards requests to that port.</li>
+        </ol>
+        <p>
+          If none of those are open, the container has no link, and its other ports still work. A database on <code>:5432</code> is a typical example. Apps that take a while to start get their link once they're listening, usually within about 15 seconds. You don't need <code>EXPOSE</code> in your Dockerfile.
+        </p>
+        <p>
+          <code>http://&lt;name&gt;.wha.internal</code> goes to port 80 in the container and isn't redirected to HTTPS.
+        </p>
+
+        <h3 id="probe-matrix">Choosing the port with <code>dev.whalias.http-port</code></h3>
+        <p>
+          If your website uses another port, such as Vite's 5173, tell Whalias with a label:
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">compose.yaml</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>labels:
+  dev.whalias.http-port: "5173"</code></pre>
+        </div>
+        <p>
+          With the label set, Whalias forwards HTTPS to that port without checking the others, and shows the link once something is listening on it. The value has to be a plain port number. Setting it to <code>"443"</code> means your container serves its own HTTPS.
+        </p>
+
+        <div class="tls-modes-grid">
+          <div class="tls-mode-card">
+            <span class="badge badge-shipped">certificate: "whalias"</span>
+            <h4>Whalias provides HTTPS</h4>
+            <p>
+              Used when your app serves plain HTTP. Whalias handles HTTPS with a certificate your Mac already trusts and forwards each request to your app. HTTP/2 and WebSockets work. Your app sees the original <code>Host</code> header, plus <code>X-Forwarded-Proto: https</code> and the usual <code>X-Forwarded-*</code> headers.
+            </p>
+          </div>
+          <div class="tls-mode-card">
+            <span class="badge badge-navy">certificate: "container"</span>
+            <h4>Your container provides HTTPS</h4>
+            <p>
+              Used when your container listens on port 443 and no label points elsewhere. Whalias passes the encrypted connection through to your container, so your own nginx, Caddy, or Traefik setup and its certificates work as you've configured them.
+            </p>
+          </div>
+        </div>
+
+        <p>
+          Tools that keep their own certificate list, such as Firefox, Node.js, Python, and <code>curl</code>, need one setting to trust Whalias. See <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>.
+        </p>
+
+        <h3 id="hybrid-sni">Your own certificate alongside Whalias</h3>
+        <p>
+          A container can use both. Serve your own domain with your own certificate on port 443, serve plain HTTP on another port such as 8080, and set <code>dev.whalias.http-port: "8080"</code>. Then:
+        </p>
+        <ul>
+          <li>The container's own <code>.wha.internal</code> names get the Whalias certificate and go to port 8080.</li>
+          <li>Any other name, such as <code>app.acme.test</code>, goes to port 443 and gets your certificate.</li>
+        </ul>
+        <p>
+          To point your own domain at the container, look up its address with <code>whalias ls</code> and add a line to <code>/etc/hosts</code>. The address stays the same when you recreate the container. There's a full example in the <a href="#recipes">recipes</a> below.
+        </p>
+
+        <!-- ================================================================
+             6. gRPC & Cleartext HTTP/2 (#grpc-h2c)
+             ================================================================ -->
+        <h2 id="grpc-h2c">gRPC</h2>
+        <p>
+          gRPC servers in development usually run without encryption and speak only HTTP/2. To reach one over trusted HTTPS, add two labels:
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">compose.yaml</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>labels:
+  dev.whalias.http-port: "50051"
+  dev.whalias.upstream: "h2c"</code></pre>
+        </div>
+        <ul>
+          <li>Write <code>"h2c"</code> in lowercase. Other values are ignored.</li>
+          <li>gRPC status and error messages reach your client unchanged.</li>
+          <li>If the server doesn't speak HTTP/2, requests fail with <code>502 Bad Gateway</code>. Remove the <code>upstream</code> label for ordinary web servers.</li>
+          <li>You can also skip the labels and connect without TLS, for example <code>grpcurl -plaintext grpc.payments.wha.internal:50051 list</code>.</li>
+        </ul>
+
+        <!-- ================================================================
+             7. 5 Copy-Paste Recipes (#recipes)
+             ================================================================ -->
+        <h2 id="recipes">Recipes</h2>
+        <p>
+          Complete examples for common setups. Pick a tab, then copy what you need.
+        </p>
+
+        <div class="tabs" data-tabs>
+          <div class="tab-list" role="tablist" aria-label="Container configuration recipes">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="recipe-run">docker run</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recipe-stack">Compose project</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recipe-vite">Vite and Astro</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recipe-grpc">gRPC</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="recipe-tls">nginx with your own certificate</button>
+          </div>
+
+          <!-- Recipe 1: Standalone docker run -->
+          <div class="tab-panel is-active" role="tabpanel" id="recipe-run" data-panel="recipe-run">
+            <p>
+              Create a network once, then run containers on it. No <code>-p</code> needed.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">sh</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code># Once: create a network for your docker run containers
+docker network create devnet
+
+docker run -d --name hello-web --network devnet nginx:1.27-alpine
+
+# https://hello-web.wha.internal  (Whalias certificate, forwarded to port 80)
+# http://hello-web.wha.internal   (port 80 directly)
+whalias open hello-web.wha.internal</code></pre>
+            </div>
+          </div>
+
+          <!-- Recipe 2: Multi-Service Compose -->
+          <div class="tab-panel" role="tabpanel" id="recipe-stack" data-panel="recipe-stack" hidden>
+            <p>
+              A web app, an API, Postgres, and Redis, with no <code>ports:</code> mappings. You can run several projects like this at once, and none of them fight over <code>:3000</code>, <code>:8080</code>, <code>:5432</code>, or <code>:6379</code>.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">compose.yaml &middot; project: bookstore</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>services:
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    # Listen on 0.0.0.0 so Whalias can reach it. Port 3000 is found on its own.
+    command: sh -c "npx serve -s . -l tcp://0.0.0.0:3000"
+    environment:
+      API_URL: http://api:8080
+
+  api:
+    image: golang:1.23-alpine
+    working_dir: /app
+    volumes:
+      - ./api:/app
+    # Port 8080 is also found on its own
+    command: go run ./cmd/server --addr 0.0.0.0:8080
+    environment:
+      DATABASE_URL: postgres://postgres:secret@db:5432/bookstore?sslmode=disable
+      REDIS_ADDR: redis:6379
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: bookstore
+
+  redis:
+    image: redis:7-alpine</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">sh &middot; from your Mac</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code># Web app and API over trusted HTTPS
+whalias open web.bookstore.wha.internal
+curl https://api.bookstore.wha.internal/healthz
+
+# Postgres and Redis on their usual ports
+psql "postgres://postgres:secret@db.bookstore.wha.internal:5432/bookstore"
+redis-cli -h redis.bookstore.wha.internal -p 6379 ping</code></pre>
+            </div>
+          </div>
+
+          <!-- Recipe 3: Vite / Astro Custom Port -->
+          <div class="tab-panel" role="tabpanel" id="recipe-vite" data-panel="recipe-vite" hidden>
+            <p>
+              Vite uses port 5173 and Astro uses 4321, so tell Whalias with <code>dev.whalias.http-port</code>. You get an <code>https://</code> link with no port number, and hot reload keeps working.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">compose.yaml &middot; Vite (:5173) &amp; Astro (:4321)</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>services:
+  vite-ui:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./ui:/app
+    command: npx vite --host 0.0.0.0 --port 5173
+    labels:
+      dev.whalias.http-port: "5173"
+
+  astro-docs:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./docs:/app
+    command: npx astro dev --host 0.0.0.0 --port 4321
+    labels:
+      dev.whalias.http-port: "4321"</code></pre>
+            </div>
+            <p>
+              Vite, and tools built on it such as Astro, answer <code>403 Blocked request</code> to names they don't know. Allow <code>.wha.internal</code> in the project config:
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">vite.config.js</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    allowedHosts: ['.wha.internal'],
+  },
+});</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">astro.config.mjs</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  vite: {
+    server: {
+      allowedHosts: ['.wha.internal'],
+    },
+  },
+});</code></pre>
+            </div>
+          </div>
+
+          <!-- Recipe 4: Go / gRPC h2c -->
+          <div class="tab-panel" role="tabpanel" id="recipe-grpc" data-panel="recipe-grpc" hidden>
+            <p>
+              A Go gRPC server on port 50051, reachable over trusted HTTPS on port 443:
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">compose.yaml &middot; project: payments</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>services:
+  grpc:
+    image: golang:1.23-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: go run ./cmd/payments-grpc --listen 0.0.0.0:50051
+    labels:
+      dev.whalias.http-port: "50051"
+      dev.whalias.upstream: "h2c"</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">sh &middot; grpcurl</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code># Over trusted HTTPS
+grpcurl grpc.payments.wha.internal:443 list
+
+# Straight to the server without TLS (no labels needed)
+grpcurl -plaintext grpc.payments.wha.internal:50051 list</code></pre>
+            </div>
+          </div>
+
+          <!-- Recipe 5: Nginx BYO-TLS & Hybrid SNI -->
+          <div class="tab-panel" role="tabpanel" id="recipe-tls" data-panel="recipe-tls" hidden>
+            <p>
+              Two nginx containers. <code>proxy</code> serves HTTPS with its own certificate, and Whalias passes connections through to it. <code>edge</code> serves your own domain on port 443 and plain HTTP on 8080, so its <code>.wha.internal</code> name gets the Whalias certificate.
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">compose.yaml &middot; project: gateway</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>services:
+  # Whalias passes HTTPS through to nginx's own certificate
+  proxy:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./certs:/certs:ro
+      - ./nginx-tls.conf:/etc/nginx/conf.d/default.conf:ro
+
+  # edge.gateway.wha.internal uses the Whalias certificate (port 8080);
+  # other names go to nginx on port 443
+  edge:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./certs:/certs:ro
+      - ./nginx-hybrid.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      dev.whalias.http-port: "8080"</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">nginx-tls.conf &middot; proxy</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code># Only port 443 is open, so Whalias passes HTTPS through
+server {
+    listen 443 ssl;
+    server_name proxy.gateway.wha.internal;
+    ssl_certificate     /certs/tls.crt;
+    ssl_certificate_key /certs/tls.key;
+    location / { return 200 "served directly by container TLS\n"; }
+}</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">nginx-hybrid.conf &middot; edge</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code># Port 8080: plain HTTP for the .wha.internal name
+# Port 443:  your own domain and certificate
+server {
+    listen 8080;
+    location / { return 200 "served through Whalias on 8080\n"; }
+}
+server {
+    listen 443 ssl;
+    server_name app.acme.test;
+    ssl_certificate     /certs/app.acme.test.pem;
+    ssl_certificate_key /certs/app.acme.test-key.pem;
+    location / { return 200 "served by the container's own :443 TLS\n"; }
+}</code></pre>
+            </div>
+            <p>
+              Find the <code>edge</code> container's address with <code>whalias ls</code> and add your domain to <code>/etc/hosts</code>, using the address it shows:
+            </p>
+            <div class="code-block">
+              <div class="code-header">
+                <span class="code-lang">/etc/hosts</span>
+                <button type="button" class="copy-btn" data-copy>Copy</button>
+              </div>
+              <pre><code>10.254.253.4  app.acme.test</code></pre>
+            </div>
+            <p>
+              Now <code>https://edge.gateway.wha.internal</code> uses the Whalias certificate and reaches port 8080, and <code>https://app.acme.test</code> reaches nginx on port 443 with your certificate.
+            </p>
+          </div>
+        </div>
+
+        <nav class="docs-pager" aria-label="Pagination">
+          <a class="pager-card pager-prev" href="./running.html">
+            <span class="pager-label">Previous</span>
+            <span class="pager-title">Running Whalias</span>
+          </a>
+          <a class="pager-card pager-next" href="./index.html">
+            <span class="pager-label">Next</span>
+            <span class="pager-title">Back to Overview</span>
+          </a>
+        </nav>
+      </article>
+    </main>
+
+    <aside class="docs-toc" aria-label="On this page">
+      <div class="toc-inner">
+        <div class="toc-heading">On this page</div>
+        <nav data-toc></nav>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="footer-logo-row">
+          <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+            <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+            <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+          </svg>
+          <strong>Whalias</strong>
+        </div>
+        <p>Container domains and trusted HTTPS under <code>.wha.internal</code> for Docker.</p>
+        <p class="footer-meta">Apache-2.0 License &middot; Copyright 2026 Anthony W. Rainer</p>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Documentation</div>
+        <a href="./docs.html">Overview</a>
+        <a href="./install.html">Installation</a>
+        <a href="./running.html">Running Whalias</a>
+        <a href="./containers.html">Configuring Containers</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Platforms</div>
+        <a href="./install.html#macos">macOS (Apple Silicon)</a>
+        <a href="./install.html#linux">Linux (Planned)</a>
+        <a href="./install.html#windows">Windows (Planned)</a>
+      </div>
+      <div class="footer-col">
+        <div class="footer-heading">Project</div>
+        <a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+        <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">Report an Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var root = document.getElementById('whalias-sim');
+      if (!root) return;
+
+      var DOMAIN = 'wha.internal';
+      var PROBE_HTTP_PORTS = [80, 8080, 3000, 5000, 8000];
+      var SKIPPED_NETWORKS = { host: true, none: true, bridge: true, whalias: true };
+
+      var PRESETS = {
+        'web': {
+          defaultName: 'web',
+          defaultPort: 3000,
+          portLocked: false,
+          tls443Open: false,
+          useHttpPortLabel: false,
+          useH2C: false,
+          badge: 'No labels',
+          desc: 'No labels needed when your app listens on 80, 8080, 3000, 5000, or 8000. Whalias adds HTTPS with its own certificate and forwards requests to your app.'
+        },
+        'custom-http': {
+          defaultName: 'vite_app',
+          defaultPort: 5173,
+          portLocked: false,
+          tls443Open: false,
+          useHttpPortLabel: true,
+          useH2C: false,
+          badge: 'dev.whalias.http-port',
+          desc: 'For dev servers on other ports, such as Vite on 5173 or Astro on 4321. The dev.whalias.http-port label tells Whalias which port to use, and you get an https:// link with no port number.'
+        },
+        'grpc': {
+          defaultName: 'grpc',
+          defaultPort: 50051,
+          portLocked: false,
+          tls443Open: false,
+          useHttpPortLabel: true,
+          useH2C: true,
+          badge: 'http-port + h2c',
+          desc: 'Two labels: dev.whalias.http-port for the port, and dev.whalias.upstream: "h2c" (lowercase) so Whalias talks to your server the way gRPC expects. Clients connect over trusted HTTPS on port 443.'
+        },
+        'byo-tls': {
+          defaultName: 'gateway',
+          defaultPort: 443,
+          portLocked: true,
+          tls443Open: true,
+          useHttpPortLabel: false,
+          useH2C: false,
+          badge: 'Own certificate',
+          desc: 'Your container listens on 443 with its own certificate. Whalias passes HTTPS connections straight through, so clients see your certificate.'
+        },
+        'hybrid-sni': {
+          defaultName: 'edge',
+          defaultPort: 8080,
+          portLocked: false,
+          tls443Open: true,
+          useHttpPortLabel: true,
+          useH2C: false,
+          badge: 'Both certificates',
+          desc: 'Your container serves its own domain on 443 and plain HTTP on 8080, with dev.whalias.http-port set to 8080. The container\'s .wha.internal names get the Whalias certificate and go to 8080. Other names, such as a domain you add to /etc/hosts, go to 443.'
+        },
+        'tcp-db': {
+          defaultName: 'db',
+          defaultPort: 5432,
+          portLocked: false,
+          tls443Open: false,
+          useHttpPortLabel: false,
+          useH2C: false,
+          badge: 'No link',
+          desc: 'Databases and similar services, such as Postgres on 5432, Redis on 6379, or MySQL on 3306, don\'t get an https:// link. Connect to the name and port directly.'
+        }
+      };
+
+      var SCENARIOS = {
+        'compose-web': { tool: 'compose', preset: 'web', project: 'bookstore', name: 'web', replica: '1', port: '3000', network: 'devnet' },
+        'compose-vite': { tool: 'compose', preset: 'custom-http', project: 'bookstore', name: 'vite_app', replica: '1', port: '5173', network: 'devnet' },
+        'compose-grpc': { tool: 'compose', preset: 'grpc', project: 'payments', name: 'grpc', replica: '1', port: '50051', network: 'devnet' },
+        'compose-hybrid': { tool: 'compose', preset: 'hybrid-sni', project: 'bookstore', name: 'edge', replica: '1', port: '8080', network: 'devnet' },
+        'compose-db': { tool: 'compose', preset: 'tcp-db', project: 'bookstore', name: 'db', replica: '1', port: '5432', network: 'devnet' },
+        'compose-scale': { tool: 'compose', preset: 'web', project: 'bookstore', name: 'web', replica: '2', port: '3000', network: 'devnet' },
+        'run-devnet': { tool: 'run', preset: 'web', project: 'bookstore', name: 'hello_web', replica: '1', port: '80', network: 'devnet' },
+        'run-bridge': { tool: 'run', preset: 'web', project: 'bookstore', name: 'hello_web', replica: '1', port: '80', network: 'bridge' }
+      };
+
+      var toolBtns = root.querySelectorAll('[data-sim-tool]');
+      var scenarioBtns = root.querySelectorAll('[data-sim-scenario]');
+      var presetEl = document.getElementById('sim-preset');
+      var projectField = document.getElementById('sim-project-field');
+      var projectEl = document.getElementById('sim-project');
+      var nameField = document.getElementById('sim-name-field');
+      var nameLabelEl = document.getElementById('sim-name-label');
+      var nameHintEl = document.getElementById('sim-name-hint');
+      var nameEl = document.getElementById('sim-name');
+      var replicaField = document.getElementById('sim-replica-field');
+      var replicaEl = document.getElementById('sim-replica');
+      var networkField = document.getElementById('sim-network-field');
+      var networkEl = document.getElementById('sim-network');
+      var portField = document.getElementById('sim-port-field');
+      var portLabelEl = document.getElementById('sim-port-label');
+      var portHintEl = document.getElementById('sim-port-hint');
+      var portEl = document.getElementById('sim-port');
+      var probeBadgeEl = document.getElementById('sim-probe-badge');
+      var presetDescEl = document.getElementById('sim-preset-desc');
+      var ipPillEl = document.getElementById('sim-ip-pill');
+      var hostListEl = document.getElementById('sim-host-list');
+      var certBadgeEl = document.getElementById('sim-cert-badge');
+      var routingKvEl = document.getElementById('sim-routing-kv');
+      var alertsEl = document.getElementById('sim-alerts');
+      var codeLangEl = document.getElementById('sim-code-lang');
+      var codeOutputEl = document.getElementById('sim-code-output');
+
+      var state = {
+        tool: 'compose',
+        lastAutoName: 'web'
+      };
+
+      function normalizeDnsLabel(rawLabel, meta) {
+        var chars = Array.from ? Array.from(rawLabel) : rawLabel.split('');
+        var out = '';
+        var prevHyphen = false;
+        for (var i = 0; i < chars.length; i++) {
+          var ch = chars[i];
+          var ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch === '-';
+          if (!ok) {
+            if (meta) {
+              if (ch === '_') meta.replacedUnderscore = true;
+              else meta.replacedOther = true;
+            }
+            ch = '-';
+          }
+          if (ch === '-') {
+            if (out.length === 0 || prevHyphen) {
+              continue;
+            }
+            prevHyphen = true;
+          } else {
+            prevHyphen = false;
+          }
+          out += ch;
+        }
+        out = out.replace(/^-+|-+$/g, '');
+        if (out.length > 63) {
+          if (meta) meta.clamped63 = true;
+          out = out.slice(0, 63).replace(/-+$/, '');
+        }
+        return out;
+      }
+
+      function normalizeDnsHost(raw, meta) {
+        var trimmed = String(raw || '').trim().toLowerCase();
+        if (!trimmed) return '';
+        var parts = trimmed.split('.');
+        if (parts.length > 1 && meta) meta.preservedDots = true;
+        var labels = [];
+        for (var i = 0; i < parts.length; i++) {
+          var label = normalizeDnsLabel(parts[i], meta);
+          if (label) labels.push(label);
+        }
+        return labels.join('.');
+      }
+
+      function foldFqdn(name) {
+        return String(name || '').trim().toLowerCase().replace(/\.$/, '');
+      }
+
+      function isReservedFqdn(fqdn) {
+        return fqdn === 'wha.internal' || fqdn === 'whalias.wha.internal';
+      }
+
+      function stripLeadingSlashes(s) {
+        return String(s || '').replace(/^\/+/, '');
+      }
+
+      function deriveHostnames(containerName, labels, meta) {
+        var names = [];
+        var sources = {};
+
+        function addCandidate(fqdn, src) {
+          var norm = foldFqdn(fqdn);
+          if (!norm) return;
+          if (isReservedFqdn(norm)) {
+            if (meta && meta.hitReserved.indexOf(norm) === -1) {
+              meta.hitReserved.push(norm);
+            }
+            return;
+          }
+          if (names.indexOf(norm) === -1) {
+            names.push(norm);
+          }
+          if (names.indexOf(norm) !== -1) {
+            sources[norm] = src;
+          }
+        }
+
+        var host = normalizeDnsHost(stripLeadingSlashes(containerName), meta);
+        if (host) {
+          addCandidate(host + '.' + DOMAIN, 'container');
+        }
+
+        var proj = normalizeDnsHost(labels['com.docker.compose.project'] || '', meta);
+        var svc = normalizeDnsHost(labels['com.docker.compose.service'] || '', meta);
+        if (proj && svc) {
+          addCandidate(svc + '.' + proj + '.' + DOMAIN, 'compose');
+        }
+
+        return { names: names, sources: sources };
+      }
+
+      function pickPreferredName(names) {
+        var best = '';
+        var bestDots = -1;
+        for (var i = 0; i < names.length; i++) {
+          var dots = names[i].split('.').length - 1;
+          if (dots >= bestDots) {
+            best = names[i];
+            bestDots = dots;
+          }
+        }
+        return best;
+      }
+
+      function parsePortNumber(raw) {
+        var trimmed = String(raw || '').trim();
+        if (!trimmed || !/^[0-9]+$/.test(trimmed)) return { port: 0, ok: false };
+        var n = parseInt(trimmed, 10);
+        if (isNaN(n) || n < 1 || n > 65535 || String(n) !== trimmed) {
+          return { port: 0, ok: false };
+        }
+        return { port: n, ok: true };
+      }
+
+      function parseReplicaNumber(raw) {
+        var trimmed = String(raw || '').trim();
+        if (!trimmed) return 1;
+        var n = parseInt(trimmed, 10);
+        if (isNaN(n) || n < 1) return 1;
+        if (n > 99) return 99;
+        return n;
+      }
+
+      function evaluatePortProbe(openPortsMap, httpPortLabel) {
+        var parsed = parsePortNumber(httpPortLabel);
+        if (parsed.ok && parsed.port !== 443) {
+          if (!openPortsMap[parsed.port]) {
+            return { https: false, redirect: false, httpPort: 0 };
+          }
+          return {
+            https: Boolean(openPortsMap[443]),
+            redirect: true,
+            httpPort: parsed.port
+          };
+        }
+
+        if (openPortsMap[443]) {
+          return { https: true, redirect: false, httpPort: 0 };
+        }
+
+        if (parsed.ok && parsed.port === 443) {
+          return { https: false, redirect: false, httpPort: 0 };
+        }
+
+        for (var i = 0; i < PROBE_HTTP_PORTS.length; i++) {
+          var p = PROBE_HTTP_PORTS[i];
+          if (openPortsMap[p]) {
+            return { https: false, redirect: true, httpPort: p };
+          }
+        }
+
+        return { https: false, redirect: false, httpPort: 0 };
+      }
+
+      function normalizeComposeProject(raw) {
+        var kept = String(raw || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        return kept.replace(/^[_-]+/, '');
+      }
+
+      function makeEl(tag, className, text) {
+        var el = document.createElement(tag);
+        if (className) el.className = className;
+        if (typeof text === 'string') el.textContent = text;
+        return el;
+      }
+
+      function buildComposeSnippet(presetKey, project, service, replica, port, httpPortLabel, h2c, prefHost) {
+        var svcKey = service || 'app';
+        var projName = project || 'bookstore';
+        var header = '# Directory: ~/code/' + projName + '/compose.yaml\nservices:\n  ' + svcKey + ':\n';
+        var scaleCmd = replica > 1
+          ? '\n\n# Start ' + replica + ' copies:\n# docker compose up -d --scale ' + svcKey + '=' + replica
+          : '';
+
+        if (presetKey === 'tcp-db') {
+          if (port === 6379) {
+            return (
+              header +
+              '    image: redis:7-alpine\n' +
+              '    # No ports: needed. Connect to ' + (prefHost || (svcKey + '.' + projName + '.wha.internal')) + ':6379' +
+              scaleCmd
+            );
+          }
+          return (
+            header +
+            '    image: postgres:17-alpine\n' +
+            '    environment:\n' +
+            '      POSTGRES_PASSWORD: secret\n' +
+            '      POSTGRES_DB: ' + projName + '\n' +
+            '    # No ports: needed. Connect to ' + (prefHost || (svcKey + '.' + projName + '.wha.internal')) + ':' + port +
+            scaleCmd
+          );
+        }
+
+        if (presetKey === 'byo-tls') {
+          return (
+            header +
+            '    image: nginx:1.27-alpine\n' +
+            '    volumes:\n' +
+            '      - ./certs:/certs:ro\n' +
+            '      - ./nginx-tls.conf:/etc/nginx/conf.d/default.conf:ro\n' +
+            '    # nginx serves HTTPS on 443, and Whalias passes it through' +
+            scaleCmd
+          );
+        }
+
+        if (presetKey === 'hybrid-sni') {
+          return (
+            header +
+            '    image: nginx:1.27-alpine\n' +
+            '    volumes:\n' +
+            '      - ./certs:/certs:ro\n' +
+            '      - ./nginx-hybrid.conf:/etc/nginx/conf.d/default.conf:ro\n' +
+            '    labels:\n' +
+            '      dev.whalias.http-port: "' + httpPortLabel + '"' +
+            scaleCmd
+          );
+        }
+
+        if (presetKey === 'grpc') {
+          return (
+            header +
+            '    image: golang:1.23-alpine\n' +
+            '    working_dir: /app\n' +
+            '    volumes:\n' +
+            '      - .:/app\n' +
+            '    command: go run ./cmd/server --listen 0.0.0.0:' + port + '\n' +
+            '    labels:\n' +
+            '      dev.whalias.http-port: "' + httpPortLabel + '"\n' +
+            '      dev.whalias.upstream: "h2c"' +
+            scaleCmd
+          );
+        }
+
+        if (presetKey === 'custom-http') {
+          return (
+            header +
+            '    image: node:22-alpine\n' +
+            '    working_dir: /app\n' +
+            '    volumes:\n' +
+            '      - .:/app\n' +
+            '    # Also allow the host in vite.config.js: server.allowedHosts: [\'.wha.internal\']\n' +
+            '    command: npx vite --host 0.0.0.0 --port ' + port + '\n' +
+            '    labels:\n' +
+            '      dev.whalias.http-port: "' + httpPortLabel + '"' +
+            scaleCmd
+          );
+        }
+
+        var body =
+          header +
+          '    image: node:22-alpine\n' +
+          '    working_dir: /app\n' +
+          '    volumes:\n' +
+          '      - .:/app\n' +
+          '    command: sh -c "npx serve -s . -l tcp://0.0.0.0:' + port + '"';
+
+        if (httpPortLabel || h2c) {
+          body += '\n    labels:';
+          if (httpPortLabel) body += '\n      dev.whalias.http-port: "' + httpPortLabel + '"';
+          if (h2c) body += '\n      dev.whalias.upstream: "h2c"';
+        }
+        return body + scaleCmd;
+      }
+
+      function buildDockerRunSnippet(presetKey, containerName, networkName, port, httpPortLabel, h2c) {
+        var ctr = containerName || 'app';
+        var net = networkName || 'devnet';
+        var netSetup = '';
+        var netFlag = ' \\\n  --network ' + net;
+
+        if (net === 'internal-net') {
+          netSetup = '# Once: create an internal network (no internet access)\ndocker network create --internal internal-net\n\n';
+        } else if (!SKIPPED_NETWORKS[net]) {
+          netSetup = '# Once: create a network for your docker run containers\ndocker network create ' + net + '\n\n';
+        } else if (net === 'bridge') {
+          netSetup = '# Whalias can\'t reach containers on Docker\'s default network.\n# Pick "devnet" above to get a working name and link.\n';
+          netFlag = '';
+        } else {
+          netSetup = '# Whalias can\'t reach containers on "--network ' + net + '".\n';
+        }
+
+        var labelFlags = '';
+        if (httpPortLabel) {
+          labelFlags += ' \\\n  --label dev.whalias.http-port=' + httpPortLabel;
+        }
+        if (h2c) {
+          labelFlags += ' \\\n  --label dev.whalias.upstream=h2c';
+        }
+
+        if (presetKey === 'tcp-db') {
+          if (port === 6379) {
+            return netSetup + 'docker run -d \\\n  --name ' + ctr + netFlag + ' \\\n  redis:7-alpine';
+          }
+          return (
+            netSetup +
+            'docker run -d \\\n  --name ' + ctr + netFlag + ' \\\n  -e POSTGRES_PASSWORD=secret \\\n  postgres:17-alpine'
+          );
+        }
+
+        if (presetKey === 'byo-tls' || presetKey === 'hybrid-sni') {
+          return (
+            netSetup +
+            'docker run -d \\\n  --name ' + ctr + netFlag + labelFlags + ' \\\n  -v "$PWD/certs:/certs:ro" \\\n  -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \\\n  nginx:1.27-alpine'
+          );
+        }
+
+        if (presetKey === 'grpc') {
+          return (
+            netSetup +
+            'docker run -d \\\n  --name ' + ctr + netFlag + labelFlags + ' \\\n  my-grpc-server:local --listen 0.0.0.0:' + port
+          );
+        }
+
+        if (presetKey === 'custom-http') {
+          return (
+            netSetup +
+            '# Also allow the host in vite.config.js: server.allowedHosts: [\'.wha.internal\']\n' +
+            'docker run -d \\\n  --name ' + ctr + netFlag + labelFlags + ' \\\n  -v "$PWD:/app" -w /app \\\n  node:22-alpine \\\n  npx vite --host 0.0.0.0 --port ' + port
+          );
+        }
+
+        if (port === 80) {
+          return netSetup + 'docker run -d \\\n  --name ' + ctr + netFlag + labelFlags + ' \\\n  nginx:1.27-alpine';
+        }
+
+        return (
+          netSetup +
+          'docker run -d \\\n  --name ' + ctr + netFlag + labelFlags + ' \\\n  -v "$PWD:/app" -w /app \\\n  node:22-alpine \\\n  npx serve -s . -l tcp://0.0.0.0:' + port
+        );
+      }
+
+      function syncToolToggleUI() {
+        for (var i = 0; i < toolBtns.length; i++) {
+          var active = toolBtns[i].getAttribute('data-sim-tool') === state.tool;
+          toolBtns[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+
+      function render() {
+        var presetKey = presetEl.value || 'web';
+        var preset = PRESETS[presetKey] || PRESETS['web'];
+        var isCompose = state.tool === 'compose';
+
+        projectField.hidden = !isCompose;
+        replicaField.hidden = !isCompose;
+        networkField.hidden = isCompose;
+
+        nameField.className = isCompose ? 'field sim-col-3' : 'field sim-col-4';
+        portField.className = 'field sim-col-3';
+
+        nameLabelEl.textContent = isCompose ? 'Service' : 'Container name';
+        nameHintEl.innerHTML = isCompose ? '<code>services.&lt;name&gt;</code>' : '<code>--name</code>';
+
+        portEl.disabled = Boolean(preset.portLocked);
+        if (preset.portLocked) {
+          portEl.value = '443';
+          portLabelEl.textContent = 'HTTPS port';
+          portHintEl.innerHTML = 'your certificate';
+        } else if (presetKey === 'hybrid-sni') {
+          portLabelEl.textContent = 'HTTP port';
+          portHintEl.innerHTML = 'plus <code>:443</code>';
+        } else {
+          portLabelEl.textContent = 'Port';
+          portHintEl.innerHTML = 'on <code>0.0.0.0</code>';
+        }
+
+        probeBadgeEl.textContent = preset.badge;
+        presetDescEl.textContent = preset.desc;
+
+        var rawProject = projectEl.value.trim();
+        var rawName = stripLeadingSlashes(nameEl.value.trim());
+        var replicaNum = parseReplicaNumber(replicaEl.value);
+        var rawNet = networkEl.value || 'devnet';
+        var parsedInputPort = parsePortNumber(portEl.value);
+        var listenPort = parsedInputPort.ok ? parsedInputPort.port : preset.defaultPort;
+
+        var composeProject = normalizeComposeProject(rawProject);
+        var containerName = isCompose
+          ? ((composeProject && rawName) ? (composeProject + '-' + rawName + '-' + replicaNum) : rawName)
+          : rawName;
+
+        var labels = {};
+        if (isCompose) {
+          if (composeProject) labels['com.docker.compose.project'] = composeProject;
+          if (rawName) labels['com.docker.compose.service'] = rawName;
+          if (composeProject && rawName) labels['com.docker.compose.container-number'] = String(replicaNum);
+        }
+
+        var httpPortLabel = preset.useHttpPortLabel ? String(listenPort) : '';
+        if (httpPortLabel) labels['dev.whalias.http-port'] = httpPortLabel;
+        if (preset.useH2C) labels['dev.whalias.upstream'] = 'h2c';
+
+        var ignoredController = (containerName === '' || containerName === 'whalias');
+        var meta = {
+          replacedUnderscore: false,
+          replacedOther: false,
+          preservedDots: false,
+          clamped63: false,
+          hitReserved: []
+        };
+
+        var dnsResult = ignoredController
+          ? { names: [], sources: {} }
+          : deriveHostnames(containerName, labels, meta);
+
+        var names = dnsResult.names;
+        var sources = dnsResult.sources;
+        var pref = pickPreferredName(names);
+
+        var identity = '';
+        if (!ignoredController && names.length > 0) {
+          if (
+            labels['com.docker.compose.project'] &&
+            labels['com.docker.compose.service'] &&
+            labels['com.docker.compose.container-number']
+          ) {
+            identity =
+              'compose:' +
+              labels['com.docker.compose.project'] + '/' +
+              labels['com.docker.compose.service'] + '/' +
+              labels['com.docker.compose.container-number'];
+          } else {
+            identity = 'name:' + containerName;
+          }
+        }
+
+        var stickyIP = identity ? 'Own address' : '—';
+        ipPillEl.textContent = stickyIP;
+
+        var networkSkipped = !isCompose && Boolean(SKIPPED_NETWORKS[rawNet.toLowerCase()]);
+        var openPorts = {};
+        openPorts[listenPort] = true;
+        if (preset.tls443Open) openPorts[443] = true;
+
+        var decision = (!ignoredController && names.length > 0 && !networkSkipped)
+          ? evaluatePortProbe(openPorts, httpPortLabel)
+          : { https: false, redirect: false, httpPort: 0 };
+
+        var h2cActive = decision.httpPort > 0 && labels['dev.whalias.upstream'] === 'h2c';
+        var certMode = '';
+        var openUrl = '';
+        if (pref && !networkSkipped) {
+          if (decision.httpPort > 0) {
+            openUrl = 'https://' + pref;
+            certMode = 'whalias';
+          } else if (decision.https) {
+            openUrl = 'https://' + pref;
+            certMode = 'container';
+          }
+        }
+
+        /* Render Hostnames List */
+        hostListEl.innerHTML = '';
+        if (names.length === 0) {
+          var emptyLi = makeEl('li', 'sim-host-item');
+          emptyLi.appendChild(
+            makeEl(
+              'span',
+              'field-hint',
+              ignoredController && containerName === 'whalias'
+                ? 'No names. "whalias" is the name of the Whalias container.'
+                : meta.hitReserved.length > 0
+                  ? 'No names. ' + meta.hitReserved.join(', ') + ' belongs to Whalias.'
+                  : 'Type a service or container name to see its names.'
+            )
+          );
+          hostListEl.appendChild(emptyLi);
+        } else {
+          var ordered = names.slice().sort(function (a, b) {
+            var aCompose = sources[a] === 'compose';
+            var bCompose = sources[b] === 'compose';
+            if (aCompose !== bCompose) return aCompose ? -1 : 1;
+            return a < b ? -1 : 1;
+          });
+          for (var i = 0; i < ordered.length; i++) {
+            var fqdn = ordered[i];
+            var srcType = sources[fqdn] || 'container';
+            var li = makeEl('li', 'sim-host-item');
+            var row = makeEl('div', 'sim-host-row');
+            row.appendChild(makeEl('span', 'sim-host-fqdn', fqdn));
+
+            var badges = makeEl('span', 'sim-host-badges');
+            badges.appendChild(makeEl('span', 'badge badge-mono', srcType === 'compose' ? 'Service name' : 'Container name'));
+            row.appendChild(badges);
+            li.appendChild(row);
+
+            if (isCompose && replicaNum > 1 && srcType === 'compose') {
+              li.appendChild(
+                makeEl(
+                  'div',
+                  'sim-host-sub',
+                  'Shared by every copy of the service'
+                )
+              );
+            } else if (isCompose && replicaNum > 1 && srcType === 'container') {
+              li.appendChild(
+                makeEl(
+                  'div',
+                  'sim-host-sub',
+                  'Only copy #' + replicaNum + ', with its own address'
+                )
+              );
+            }
+
+            hostListEl.appendChild(li);
+          }
+        }
+
+        /* Render Certificate Badge & Routing KV */
+        if (certMode === 'whalias') {
+          certBadgeEl.className = 'badge badge-shipped badge-mono';
+          certBadgeEl.textContent = 'Whalias certificate';
+        } else if (certMode === 'container') {
+          certBadgeEl.className = 'badge badge-navy badge-mono';
+          certBadgeEl.textContent = 'Your certificate';
+        } else if (networkSkipped || names.length === 0) {
+          certBadgeEl.className = 'badge badge-mono';
+          certBadgeEl.textContent = 'Not reachable';
+        } else {
+          certBadgeEl.className = 'badge badge-mono';
+          certBadgeEl.textContent = 'No link';
+        }
+
+        routingKvEl.innerHTML = '';
+        function addKv(key, val, isUrl) {
+          var r = makeEl('div', 'sim-kv-row');
+          r.appendChild(makeEl('span', 'sim-kv-key', key));
+          r.appendChild(makeEl('span', isUrl ? 'sim-kv-val is-url' : 'sim-kv-val', val));
+          routingKvEl.appendChild(r);
+        }
+
+        var addressNote = '—';
+        if (identity) {
+          addressNote = identity.indexOf('compose:') === 0
+            ? 'Kept for copy #' + replicaNum + ' of ' + labels['com.docker.compose.service'] + ' in ' + labels['com.docker.compose.project']
+            : 'Kept for the container name ' + containerName;
+        }
+        addKv('Address', addressNote, false);
+        addKv('Link', openUrl || 'None', Boolean(openUrl));
+
+        if (networkSkipped) {
+          addKv('HTTPS', 'None. Whalias can\'t reach the "' + rawNet + '" network.', false);
+        } else if (names.length === 0) {
+          addKv('HTTPS', '—', false);
+        } else if (decision.httpPort > 0 && decision.https) {
+          addKv(
+            'HTTPS',
+            '.wha.internal names: Whalias certificate, port ' + decision.httpPort + '. Other names: your certificate, port 443.',
+            false
+          );
+        } else if (decision.httpPort > 0) {
+          addKv(
+            'HTTPS',
+            'Whalias certificate, forwarded to port ' + decision.httpPort + (h2cActive ? ' over HTTP/2 for gRPC' : ''),
+            false
+          );
+        } else if (decision.https) {
+          addKv('HTTPS', 'Passed through to your certificate on port 443', false);
+        } else {
+          addKv('HTTPS', 'None. Every port still works directly.', false);
+        }
+
+        if (!networkSkipped && pref) {
+          addKv('Direct', pref + ':' + listenPort, false);
+        }
+
+        /* Render Contextual Warnings & Normalization Notices */
+        alertsEl.innerHTML = '';
+        function addAlert(kind, title, body) {
+          var box = makeEl('div', 'sim-alert ' + kind);
+          var strong = makeEl('strong', '', title + ' ');
+          box.appendChild(strong);
+          box.appendChild(document.createTextNode(body));
+          alertsEl.appendChild(box);
+        }
+
+        if (containerName === 'whalias') {
+          addAlert(
+            'is-danger',
+            'Name taken:',
+            '"whalias" is the name of the Whalias container, so a container with that name gets no names.'
+          );
+        } else if (meta.hitReserved.length > 0) {
+          addAlert(
+            'is-danger',
+            'Name taken:',
+            meta.hitReserved.join(', ') + ' belongs to Whalias, so this container doesn\'t get it.'
+          );
+        } else if (/\.wha\.internal$/i.test(rawName) || /\.wha\.internal$/i.test(rawProject)) {
+          addAlert(
+            'is-info',
+            'No need for .wha.internal:',
+            'Whalias adds .wha.internal for you. Leave it out of container and project names.'
+          );
+        }
+
+        if (networkSkipped) {
+          addAlert(
+            '',
+            'Whalias can\'t reach this network:',
+            'The container still shows up with a name, but nothing answers and it has no link. Pick "devnet" to see a working setup.'
+          );
+        }
+
+        if (
+          presetKey === 'web' &&
+          !networkSkipped &&
+          names.length > 0 &&
+          listenPort !== 443 &&
+          PROBE_HTTP_PORTS.indexOf(listenPort) === -1
+        ) {
+          addAlert(
+            '',
+            'Port ' + listenPort + ' needs a label for HTTPS:',
+            'Whalias looks for websites on 80, 8080, 3000, 5000, and 8000. ' + pref + ':' + listenPort + ' still works directly. Pick "Dev server on another port" to add the label and get an https:// link.'
+          );
+        }
+
+        if (presetKey === 'custom-http' && listenPort === 443) {
+          addAlert(
+            'is-info',
+            'Port 443:',
+            'dev.whalias.http-port: "443" means your container serves its own HTTPS. Whalias passes connections through and doesn\'t look at other ports.'
+          );
+        }
+
+        if (isCompose && replicaNum > 1 && names.length > 0) {
+          var replicaHost = '';
+          for (var rIdx = 0; rIdx < names.length; rIdx++) {
+            if (sources[names[rIdx]] === 'container') replicaHost = names[rIdx];
+          }
+          addAlert(
+            'is-info',
+            'Copy #' + replicaNum + ' of a scaled service:',
+            (pref || 'The service name') + ' points to every copy. To open this one, run: whalias open ' + (replicaHost || pref)
+          );
+        }
+
+        var notes = [];
+        if (isCompose && rawProject && composeProject !== rawProject) {
+          notes.push('Compose changes the project name to "' + composeProject + '"');
+        }
+        if (meta.replacedUnderscore) notes.push('underscores became hyphens');
+        if (meta.replacedOther) notes.push('other characters that can\'t go in a web address became hyphens');
+        if (meta.preservedDots) notes.push('dots start a new part of the name');
+        if (meta.clamped63) notes.push('a long part was shortened');
+        if (notes.length > 0 && names.length > 0) {
+          addAlert('is-info', 'Name cleaned up:', notes.join('; ') + '.');
+        }
+
+        /* Render Ready-to-Copy Snippet */
+        if (isCompose) {
+          codeLangEl.textContent = 'compose.yaml';
+          codeOutputEl.textContent = buildComposeSnippet(
+            presetKey,
+            composeProject || 'bookstore',
+            rawName || 'app',
+            replicaNum,
+            listenPort,
+            httpPortLabel,
+            preset.useH2C,
+            pref
+          );
+        } else {
+          codeLangEl.textContent = 'sh (docker run)';
+          codeOutputEl.textContent = buildDockerRunSnippet(
+            presetKey,
+            rawName || 'app',
+            rawNet,
+            listenPort,
+            httpPortLabel,
+            preset.useH2C
+          );
+        }
+      }
+
+      for (var i = 0; i < toolBtns.length; i++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var nextTool = btn.getAttribute('data-sim-tool');
+            if (!nextTool || nextTool === state.tool) return;
+            state.tool = nextTool;
+            syncToolToggleUI();
+            render();
+          });
+        })(toolBtns[i]);
+      }
+
+      for (var s = 0; s < scenarioBtns.length; s++) {
+        (function (chip) {
+          chip.addEventListener('click', function () {
+            var key = chip.getAttribute('data-sim-scenario');
+            var sc = SCENARIOS[key];
+            if (!sc) return;
+            state.tool = sc.tool;
+            syncToolToggleUI();
+            presetEl.value = sc.preset;
+            projectEl.value = sc.project;
+            nameEl.value = sc.name;
+            state.lastAutoName = sc.name;
+            replicaEl.value = sc.replica;
+            portEl.value = sc.port;
+            networkEl.value = sc.network;
+            render();
+          });
+        })(scenarioBtns[s]);
+      }
+
+      presetEl.addEventListener('change', function () {
+        var preset = PRESETS[presetEl.value] || PRESETS['web'];
+        if (!nameEl.value.trim() || nameEl.value === state.lastAutoName) {
+          nameEl.value = preset.defaultName;
+          state.lastAutoName = preset.defaultName;
+        }
+        portEl.value = String(preset.defaultPort);
+        render();
+      });
+
+      projectEl.addEventListener('input', render);
+      nameEl.addEventListener('input', render);
+      replicaEl.addEventListener('input', render);
+      networkEl.addEventListener('change', render);
+      portEl.addEventListener('input', render);
+
+      render();
+    })();
+  </script>
+</body>
+</html>

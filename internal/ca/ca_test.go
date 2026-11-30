@@ -435,6 +435,86 @@ func TestLoadOrCreateKeepsKeyInDirectory(t *testing.T) {
 	}
 }
 
+func TestReadCertificatePEM(t *testing.T) {
+	dir := t.TempDir()
+	c := mustLoad(t, dir)
+	got, err := ReadCertificatePEM(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, c.CertificatePEM()) {
+		t.Fatal("ReadCertificatePEM did not return the canonical certificate")
+	}
+	if bytes.Contains(got, []byte("PRIVATE KEY")) {
+		t.Fatal("ReadCertificatePEM returned a private key")
+	}
+	keyBefore, err := os.ReadFile(filepath.Join(dir, "ca.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadCertificatePEM(dir); err != nil {
+		t.Fatal(err)
+	}
+	keyAfter, err := os.ReadFile(filepath.Join(dir, "ca.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(keyBefore, keyAfter) {
+		t.Fatal("ReadCertificatePEM changed ca.key")
+	}
+
+	missing := filepath.Join(t.TempDir(), "absent")
+	if _, err := ReadCertificatePEM(missing); err == nil {
+		t.Fatal("missing directory was accepted")
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("ReadCertificatePEM created a directory")
+	}
+	empty := t.TempDir()
+	if _, err := ReadCertificatePEM(empty); err == nil {
+		t.Fatal("missing ca.crt was accepted")
+	}
+	entries, err := os.ReadDir(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("ReadCertificatePEM created files: %v", entries)
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(7),
+		Subject:               pkix.Name{CommonName: "not constrained"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unconstrained := t.TempDir()
+	writeFile(t, filepath.Join(unconstrained, "ca.crt"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+	if _, err := ReadCertificatePEM(unconstrained); err == nil {
+		t.Fatal("unconstrained certificate was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(unconstrained, "ca.key")); !os.IsNotExist(err) {
+		t.Fatal("ReadCertificatePEM created ca.key")
+	}
+
+	multi := t.TempDir()
+	writeFile(t, filepath.Join(multi, "ca.crt"), append(append([]byte(nil), c.CertificatePEM()...), got...), 0o644)
+	if _, err := ReadCertificatePEM(multi); err == nil {
+		t.Fatal("ca.crt with a second certificate was accepted")
+	}
+}
+
 func loadTemp(t *testing.T) *CA {
 	t.Helper()
 	return mustLoad(t, t.TempDir())

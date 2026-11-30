@@ -1,8 +1,8 @@
 # Whalias host app
 
-Plan, written 25 November 2026, revised the same day. Nothing in this file is implemented. [WHALIAS-DESIGN.md](../WHALIAS-DESIGN.md) section 14 is the decision. This file is the shape of the app.
+The macOS app in `app/macos`. [WHALIAS-DESIGN.md](../WHALIAS-DESIGN.md) section 14 is the decision. The helper it installs is `host/macos/helper.sh`.
 
-On macOS the app is the install. A person gets it from a DMG on a GitHub release, or from a Homebrew cask. There is no setup script in the product. The first launch does the host setup. The scripts in `scripts/macos/` are the current development stand-in on this machine. They are not what a release ships.
+On macOS the app is the install. A person gets it from a DMG on a GitHub release, or from a Homebrew cask. There is no setup script in the product. The first launch does the host setup. The old `scripts/macos/` install is retired.
 
 The app is a window the user can see. It lists names, reports whether Docker, the controller, and the tunnel are up, and runs the management actions below. The controller container still answers DNS, terminates HTTPS, and owns DNAT. On macOS the launchd helper still owns the `utun` and the route for `10.254.253.0/24`. Quitting the window leaves names working.
 
@@ -19,7 +19,7 @@ The Docker images are the part that stays outside the app. The default is Docker
 | `whalias` container | Docker, `--restart=always` | Yes |
 | `whalias` command | The logged-in user, when they run it | Yes |
 
-The window talks to Docker as the user who runs the engine. It uses that user's `docker` client and the current context. It does not look for `/Applications/Docker.app`. An action that installs a route, a resolver file, a launchd job, a System keychain trust, or the `whalias` command asks for an administrator password once. The window process does not stay root.
+The window talks to Docker as the user who runs the engine. It uses that user's `docker` client and the current context. It does not look inside `/Applications/Docker.app` for a client. When the client is present and the engine is down, a later launch opens `/Applications/Docker.app`, or `/Applications/OrbStack.app` when the recorded socket path contains `orbstack`, if that application is installed. An action that installs a route, a resolver file, a launchd job, a System keychain trust, or the `whalias` command asks for an administrator password once. The window process does not stay root.
 
 ## How it gets onto a Mac
 
@@ -34,7 +34,7 @@ Opening the app the first time is the setup. There is no `whalias install` comma
 
 The first window is the setup. One administrator prompt covers the host changes. After it finishes, names work without another install step.
 
-1. Find Docker with the user's `docker` client and the current context. If that client is missing, or the engine does not answer, the window says so and waits. It does not look for Docker.app.
+1. Find Docker with the user's `docker` client and the current context. If that client is missing, or the engine does not answer, the window says so and waits. It does not look inside Docker.app for a client. A later launch opens Docker.app or OrbStack.app to start an engine that is not running.
 2. Write `/etc/whalias/config.env`. The image source defaults to Docker Hub.
 3. Install the helper, the bundled `wireguard-go` and `wg`, `/Library/LaunchDaemons/dev.whalias.tunnel.plist`, and `/etc/resolver/wha.internal`. The plist sets `AssociatedBundleIdentifiers` to the app's bundle id, so Login Items shows Whalias.
 4. Pull `docker.io/whalias/whalias` at the digest this release names, or build from the chosen repository when that setting is on. Create the `whalias` bridge and the `whalias-data` volume, and start the `whalias` controller. The user's other containers are left alone.
@@ -53,7 +53,7 @@ A setting in the window, stored in the config file:
 
 ## Docker, without a fixed app path
 
-The app and the `whalias` command call the user's `docker`. The current context is the engine, Docker Desktop or OrbStack. The app records that socket for the root helper. The helper reads the record. It does not search `PATH`, and it does not open `/Applications/Docker.app` or `context inspect desktop-linux`.
+The app and the `whalias` command call the user's `docker`. The current context is the engine, Docker Desktop or OrbStack. The app records that socket for the root helper. The helper reads the record. It does not search `PATH`, and it does not open Docker.app or inspect a context. The app opens Docker.app or OrbStack.app only to start an engine that is not running.
 
 One local engine at a time. If both are installed, the current context is the one Whalias uses. If the context changes later, the window is where that gets pointed at the new socket.
 
@@ -67,9 +67,9 @@ This is the health view. There is no `whalias doctor` and no separate diagnostic
 - Names: each `*.wha.internal` name, the container it belongs to, whether that container is running, and an Open button only when the controller's HTTP probe has a target.
 - Anything wrong with the resolver file, the LaunchDaemon, the WireGuard handshake, or a DNS override. A DNS override offers the hosts-file switch. The switch stays off until the person turns it on.
 
-The probe already decides the link inside the controller. It connects to the bridge address on 443, then to `dev.whalias.http-port` or 80, 8080, 3000, 5000, and 8000. The window needs that decision exported. A container with no accepting HTTP port, such as Postgres, shows its name and address and has no Open button.
+The probe already decides the link inside the controller. When `dev.whalias.http-port` is a port other than 443, it tries that port on the bridge even if TCP 443 accepts. If the port accepts, the Whalias name is proxied with the Whalias certificate. The hop to the container is cleartext HTTP/1.1 unless `dev.whalias.upstream` is exactly `h2c`, which speaks cleartext HTTP/2 and does not fall back. Any other TLS name aimed at that stable address is passed through when 443 accepts. If the labeled port does not accept, there is no Open link, and an open 443 is not shown as the container's certificate. Otherwise the probe connects to the bridge address on 443, then to 80, 8080, 3000, 5000, and 8000. `whalias ls --json` exports that decision as `url` and `certificate`, and omits both when nothing accepts. A container with no accepting HTTP port, such as Postgres, shows its name and address and has no Open button.
 
-A container that accepts TCP 443 shows its own certificate. A proxied name shows the Whalias certificate. The row says which.
+A container that accepts TCP 443, with no HTTP-port label or with an empty, invalid, or 443 label, shows its own certificate. A proxied Whalias name shows the Whalias certificate. The row says which. The window does not invent a row for a hosts-file name.
 
 ## What the window does
 
@@ -77,7 +77,6 @@ Docker actions run as the user. No password.
 
 - Create the `whalias` controller when it is missing, start it, stop it, and recreate it after a new image.
 - Pull the Docker Hub digest, or rebuild from the chosen repository.
-- Start, stop, and restart app containers Whalias already lists.
 
 Compose and `docker run` still define those app containers. The window does not edit projects, build images except the controller in local-build mode, or create networks for them.
 
@@ -98,7 +97,7 @@ The app installs this on first launch, at `/usr/local/bin/whalias`. Uninstall de
 
 | Command | Does |
 | --- | --- |
-| `whalias ls` | Lists names and addresses. `--json` includes the probe result as `http://…`, `https://…`, or no link |
+| `whalias ls` | Lists names and addresses. `--json` uses `https://<name>` with no port when there is a link, and omits `url` otherwise. `certificate` is `container` or `whalias`, or omitted with the link. There is no `http://` Open URL |
 | `whalias open <name>` | Opens that name in the browser |
 | `whalias uninstall` | The same cleanup as the window's Uninstall |
 
@@ -116,7 +115,7 @@ Dragging Whalias.app to the Trash does not run any of that. macOS does not start
 
 ## macOS
 
-A normal app: a Dock icon, a window, and a menu-bar icon. The icon is [logo.svg](logo.svg), the navy whale with three teal arrows. Closing the window hides it in the menu bar. The tunnel stays with launchd. `KeepAlive` stays false, so a dead controller still tears the tunnel down.
+A normal app: a Dock icon, a window, and a menu-bar icon. The icon is [logo.svg](logo.svg), the navy whale with three teal arrows. Closing the window hides it in the menu bar. The tunnel service stays with launchd. `KeepAlive` stays false. Shutdown removes the controller container. The helper may close the WireGuard tunnel and stays running so it can open the tunnel again. The app asks the helper to do that. An administrator password is only for starting or restarting that service.
 
 The app is unsandboxed. A sandboxed Mac App Store app cannot see the Docker socket or install a LaunchDaemon. Open at login applies to the window only. The LaunchDaemon starts at boot.
 
@@ -148,7 +147,7 @@ Windows uses the same rule once the tunnel is a service: `wireguard-go.exe` plus
 
 ## Windows
 
-The product path mirrors macOS. The tray app is the install. A GitHub release or winget puts it on the machine. First launch installs the service, the NRPT rule, the controller, the CA, and the `whalias` command. The service is the Mac helper: Wintun, the route, and `wireguard-go`. The tray is this window. Signing is deferred, the same way the Mac release skips notarization. The checklist is [windows-release.md](windows-release.md).
+The product path mirrors macOS. The tray app is the install. An MSI on a GitHub release, or winget, puts it on the machine. First launch installs the service, the NRPT rule, the controller, the CA, and the `whalias` command. There is no `install.ps1`. The service is the Mac helper: Wintun, the route, and `wireguard-go`. The tray is this window. Signing is deferred, the same way the Mac release skips notarization. The checklist is [windows-release.md](windows-release.md).
 
 The data path is not proven. The Windows spike scripts have not been run. The loopback sentences in the design are earlier guesses, not this path. The checklist starts with those spikes. The window has not been started, and the service has not been started.
 
@@ -158,7 +157,7 @@ systemd is the service manager on Ubuntu, Debian, Fedora, RHEL, and Arch. Other 
 
 Native Docker Engine does not need a resident Whalias process on the host. The controller container is the service, and Docker restarts it. DNS is a drop-in for systemd-resolved, which the distro already runs. The CLI lists names and full URLs, and `whalias open` uses `xdg-open`. There is no `whalias doctor` on Linux either. A Linux health view is not part of this Mac decision.
 
-Docker Desktop on Linux needs a host WireGuard process, because the containers are in a VM. That process is a system unit, root, `WantedBy=multi-user.target`. It is the same role as `dev.whalias.tunnel`. A tray icon is not part of this plan. GNOME and KDE do not share one tray API, and a Flatpak build would be sandboxed away from the Docker socket.
+Docker Desktop on Linux needs a host WireGuard process, because the containers are in a VM. That process is a system unit, root, `WantedBy=multi-user.target`. It is the same role as `dev.whalias.tunnel`. A tray icon is not part of this plan. GNOME and KDE do not share one tray API, and a Flatpak build would be sandboxed away from the Docker socket. The checklist is [linux-release.md](linux-release.md). It starts with what runs setup on Linux, which this plan does not settle.
 
 ## Distribution
 

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview — Whalias</title>
+  <meta name="description" content="Whalias gives each Docker container on your Mac its own .wha.internal name, a stable address, and trusted HTTPS. Quick start, comparisons, and security notes.">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('whalias-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+      try {
+        var OS_KEY = 'whalias-os';
+        var NAME_PREFIX = 'whalias:';
+        var VALID_OS = { macos: true, linux: true, windows: true };
+        var now = Date.now();
+        var os = '';
+        var hash = '';
+        try {
+          hash = String(location.hash || '').replace(/^#/, '');
+          hash = decodeURIComponent(hash);
+        } catch (e) {}
+        if (VALID_OS[hash] === true) {
+          os = hash;
+          var json = JSON.stringify({ os: os, exp: now + 64800000 });
+          try { localStorage.setItem(OS_KEY, json); } catch (e) {}
+          try { sessionStorage.setItem(OS_KEY, json); } catch (e) {}
+          try {
+            if (!window.name || window.name.indexOf(NAME_PREFIX) === 0) {
+              window.name = NAME_PREFIX + json;
+            }
+          } catch (e) {}
+        } else {
+          var raws = [];
+          try { raws.push(localStorage.getItem(OS_KEY)); } catch (e) {}
+          try { raws.push(sessionStorage.getItem(OS_KEY)); } catch (e) {}
+          try {
+            var winName = String(window.name || '');
+            if (winName.indexOf(NAME_PREFIX) === 0) raws.push(winName.slice(NAME_PREFIX.length));
+          } catch (e) {}
+          var best = null;
+          var foundAny = false;
+          for (var i = 0; i < raws.length; i++) {
+            if (!raws[i]) continue;
+            foundAny = true;
+            var pref = null;
+            try { pref = JSON.parse(raws[i]); } catch (e) {}
+            if (pref && VALID_OS[pref.os] === true && typeof pref.exp === 'number' && isFinite(pref.exp) && (!best || pref.exp > best.exp)) {
+              best = pref;
+            }
+          }
+          if (best && now < best.exp) {
+            os = best.os;
+          } else if (foundAny) {
+            try { localStorage.removeItem(OS_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(OS_KEY); } catch (e) {}
+            try {
+              if (String(window.name || '').indexOf(NAME_PREFIX) === 0) window.name = '';
+            } catch (e) {}
+          }
+        }
+        if (!os) {
+          var nav = window.navigator || {};
+          var sources = [];
+          try {
+            if (nav.userAgentData && nav.userAgentData.platform) sources.push(nav.userAgentData.platform);
+          } catch (e) {}
+          sources.push(nav.platform, nav.userAgent);
+          for (var s = 0; s < sources.length && !os; s++) {
+            var platform = String(sources[s] || '');
+            if (!platform) continue;
+            if (/win/i.test(platform)) {
+              os = 'windows';
+            } else if (/mac|iphone|ipad|ipod/i.test(platform)) {
+              os = 'macos';
+            } else if (/linux|x11|cros|chrome ?os|android/i.test(platform)) {
+              os = 'linux';
+            }
+          }
+          if (!os) os = 'macos';
+        }
+        root.setAttribute('data-os', os);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    .page-eyebrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+    .doc-lead {
+      font-size: 1.125rem;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+      margin-top: 0.5rem;
+      margin-bottom: 1.75rem;
+    }
+    .doc-quick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 0.875rem;
+      margin: 1.5rem 0 2.25rem;
+    }
+    .doc-quick-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 1rem 1.125rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      transition: border-color 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+    }
+    .doc-quick-card:hover {
+      border-color: var(--border-strong);
+      background: var(--accent-soft);
+      transform: translateY(-1px);
+      text-decoration: none;
+    }
+    .doc-quick-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: var(--ink);
+    }
+    .doc-quick-card-head svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .doc-quick-card p {
+      margin: 0;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--ink-secondary);
+    }
+    .compare-grid {
+      display: grid;
+      gap: 0.875rem;
+      margin: 1.25rem 0 1.75rem;
+    }
+    .compare-card {
+      padding: 1.05rem 1.2rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .compare-card-whalias {
+      border-color: var(--border-strong);
+      background: var(--accent-soft);
+    }
+    .docs-prose .compare-card h3 {
+      margin: 0 0 0.3rem;
+      font-size: 1.02rem;
+    }
+    .docs-prose .compare-card .compare-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem 0.9rem;
+      margin: 0 0 0.6rem;
+      font-size: 0.85rem;
+    }
+    .docs-prose .compare-card p {
+      margin: 0 0 0.65rem;
+      font-size: 0.92rem;
+      line-height: 1.58;
+      color: var(--ink-secondary);
+    }
+    .compare-points {
+      display: grid;
+      gap: 0.2rem;
+      margin: 0;
+    }
+    .compare-points dt {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+    .compare-points dd {
+      margin: 0 0 0.5rem;
+      font-size: 0.9rem;
+      line-height: 1.56;
+      color: var(--ink-secondary);
+    }
+    .compare-points dd:last-child {
+      margin-bottom: 0;
+    }
+  </style>
+  <script src="./assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html" aria-label="Whalias home">
+      <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+        <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+      </svg>
+      <span class="brand-name">Whalias</span>
+      <span class="brand-domain">.wha.internal</span>
+    </a>
+
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a class="nav-link" href="./index.html">Overview</a>
+      <a class="nav-link" href="./docs.html" aria-current="page">Docs</a>
+      <a class="nav-link" href="./install.html">Install</a>
+      <a class="nav-link" href="./running.html">Running</a>
+      <a class="nav-link" href="./containers.html">Containers</a>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search docs</span>
+        <kbd>/</kbd>
+      </button>
+      <a class="header-ext" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">Releases</a>
+      <a class="header-github" href="https://github.com/whalias/whalias" target="_blank" rel="noopener" aria-label="Whalias on GitHub">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle light/dark theme">
+        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <aside class="docs-sidebar" aria-label="Documentation">
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Getting Started</div>
+      <a class="sidebar-link" href="./docs.html" aria-current="page">Overview</a>
+      <a class="sidebar-link" href="./install.html">Installation</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./install.html#macos">macOS</a>
+        <a class="sidebar-sublink" href="./install.html#linux">Linux <span class="badge badge-planned">Planned</span></a>
+        <a class="sidebar-sublink" href="./install.html#windows">Windows <span class="badge badge-planned">Planned</span></a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Using Whalias</div>
+      <a class="sidebar-link" href="./running.html">Running Whalias</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./running.html#macos-app">Window and menu bar</a>
+        <a class="sidebar-sublink" href="./running.html#settings">Settings</a>
+        <a class="sidebar-sublink" href="./running.html#cli">Command line</a>
+        <a class="sidebar-sublink" href="./running.html#troubleshooting">Troubleshooting</a>
+      </div>
+      <a class="sidebar-link" href="./containers.html">Configuring Containers</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./containers.html#simulator">Name preview</a>
+        <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
+        <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
+        <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+        <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
+        <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Project</div>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases &nearr;</a>
+    </div>
+  </aside>
+
+  <main id="main-content" class="docs-main">
+    <article class="docs-prose">
+      <div class="page-eyebrow">
+        <span class="badge badge-navy">Documentation</span>
+        <span class="badge badge-shipped">macOS 26+ &middot; Apple Silicon</span>
+      </div>
+      <h1>Overview</h1>
+      <p class="doc-lead">
+        Whalias gives each Docker container on your Mac a name like <code>web.myproject.wha.internal</code>. Open it in a browser over trusted HTTPS, or connect to any port it listens on. Two projects can both use port <code>3000</code> or <code>5432</code> at the same time, and you can leave out the <code>-p</code> mappings.
+      </p>
+
+      <div class="doc-quick-grid">
+        <a class="doc-quick-card" href="./install.html">
+          <div class="doc-quick-card-head">
+            <span>Installation</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </div>
+          <p>Download the app for Apple Silicon Macs and finish setup with one password prompt.</p>
+        </a>
+        <a class="doc-quick-card" href="./running.html">
+          <div class="doc-quick-card-head">
+            <span>Running Whalias</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </div>
+          <p>The window, the menu bar, Settings, the <code>whalias</code> command, and troubleshooting.</p>
+        </a>
+        <a class="doc-quick-card" href="./containers.html">
+          <div class="doc-quick-card-head">
+            <span>Configuring Containers</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </div>
+          <p>Container names, Docker networks, HTTPS ports, your own certificates, and gRPC.</p>
+        </a>
+        <a class="doc-quick-card" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">
+          <div class="doc-quick-card-head">
+            <span>GitHub Releases</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>
+          </div>
+          <p>Download <code>Whalias.dmg</code> and read the release notes.</p>
+        </a>
+      </div>
+
+      <h2 id="quickstart">Quick start</h2>
+      <p>
+        With <a href="./install.html#macos">Whalias installed</a> and Docker Desktop or OrbStack running, start a Compose project. This one has no <code>ports:</code> section:
+      </p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">myproject/compose.yaml</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>services:
+  web:
+    image: nginx:alpine
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: dev</code></pre>
+      </div>
+
+      <p>Bring it up, then list the names and open one:</p>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sh</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>docker compose up -d
+
+# List the names and their HTTPS links
+whalias ls
+
+# Open https://web.myproject.wha.internal in your browser
+whalias open web.myproject.wha.internal
+
+# Connect to Postgres on its usual port
+psql -h db.myproject.wha.internal -p 5432 -U postgres</code></pre>
+      </div>
+
+      <p>
+        Each container has its own address on your Mac, so several projects can use port <code>3000</code>, <code>80</code>, or <code>5432</code> at once. The <code>.internal</code> domain is reserved for private networks, so these names stay local to your machine.
+      </p>
+
+      <h2 id="comparisons">How Whalias compares</h2>
+      <p>
+        Each of these tools solves part of the same problem, and Whalias borrows ideas from all of them. Here is what each one is good at, and what to expect if you use it for containers on a Mac.
+      </p>
+
+      <div class="compare-grid">
+        <div class="compare-card">
+          <h3 id="compare-orbstack">OrbStack</h3>
+          <p class="compare-links"><a href="https://orbstack.dev" target="_blank" rel="noopener">orbstack.dev &nearr;</a></p>
+          <p>A fast Docker and Linux runtime for macOS, with built-in <code>.orb.local</code> names and HTTPS for its containers. OrbStack was the inspiration for Whalias.</p>
+          <dl class="compare-points">
+            <dt>Good at</dt>
+            <dd>Speed, low resource use, and container names that work as soon as it's installed.</dd>
+            <dt>Keep in mind</dt>
+            <dd>The names are part of the OrbStack engine, so you get them when your containers run in OrbStack. It's free for personal use, needs a paid license for commercial use, and is closed source.</dd>
+          </dl>
+          <p><em>Whalias is open source and runs on Docker Desktop or OrbStack. If you already use OrbStack, its built-in names may be all you need.</em></p>
+        </div>
+
+        <div class="compare-card">
+          <h3 id="compare-reverse-proxies">Reverse proxies: Caddy, Traefik, and nginx-proxy</h3>
+          <p class="compare-links">
+            <a href="https://caddyserver.com" target="_blank" rel="noopener">Caddy &nearr;</a>
+            <a href="https://github.com/lucaslorentz/caddy-docker-proxy" target="_blank" rel="noopener">caddy-docker-proxy &nearr;</a>
+            <a href="https://traefik.io" target="_blank" rel="noopener">Traefik &nearr;</a>
+            <a href="https://github.com/nginx-proxy/nginx-proxy" target="_blank" rel="noopener">nginx-proxy &nearr;</a>
+          </p>
+          <p>Mature, cross-platform proxies that send each web request to the right container based on its hostname.</p>
+          <dl class="compare-points">
+            <dt>Good at</dt>
+            <dd>Routing rules, path rewrites, authentication middleware, and local setups that look like production. Caddy can also issue local HTTPS certificates.</dd>
+            <dt>Keep in mind</dt>
+            <dd>They listen on ports <code>80</code> and <code>443</code> on your Mac, and each project usually needs labels or a shared network in its <code>compose.yaml</code>. Databases and caches such as Postgres (<code>5432</code>) and Redis (<code>6379</code>) don't send a hostname, so each one still needs its own host port.</dd>
+          </dl>
+        </div>
+
+        <div class="compare-card">
+          <h3 id="compare-local-tools">Certificate and alias tools: mkcert, localias, and dnsmasq</h3>
+          <p class="compare-links">
+            <a href="https://github.com/FiloSottile/mkcert" target="_blank" rel="noopener">mkcert &nearr;</a>
+            <a href="https://github.com/peterldowns/localias" target="_blank" rel="noopener">localias &nearr;</a>
+            <a href="https://thekelleys.org.uk/dnsmasq/doc.html" target="_blank" rel="noopener">dnsmasq &nearr;</a>
+          </p>
+          <p>Small, popular tools for local certificates, friendly names, and custom DNS.</p>
+          <dl class="compare-points">
+            <dt>Good at</dt>
+            <dd>Simple, flexible setups, especially for apps that run directly on your Mac.</dd>
+            <dt>Keep in mind</dt>
+            <dd>You set up each name and port by hand as projects come and go. Everything shares <code>127.0.0.1</code>, so two projects can't both use port <code>5432</code>. mkcert's CA is trusted for every domain, so its key needs careful handling, as the mkcert README points out.</dd>
+          </dl>
+        </div>
+
+        <div class="compare-card">
+          <h3 id="compare-network-shims">Network bridges: docker-mac-net-connect</h3>
+          <p class="compare-links"><a href="https://github.com/chipmk/docker-mac-net-connect" target="_blank" rel="noopener">docker-mac-net-connect &nearr;</a></p>
+          <p>An open-source bridge that lets macOS reach Docker's container networks directly.</p>
+          <dl class="compare-points">
+            <dt>Good at</dt>
+            <dd>Direct access to every port on every container, with very few moving parts.</dd>
+            <dt>Keep in mind</dt>
+            <dd>You connect by Docker IP address, like <code>172.18.0.3</code>, which can change when a container is recreated. Names and HTTPS are up to you.</dd>
+          </dl>
+        </div>
+
+        <div class="compare-card compare-card-whalias">
+          <h3 id="compare-whalias">Whalias</h3>
+          <p class="compare-links"><a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">github.com/whalias/whalias &nearr;</a></p>
+          <p>Open source under Apache-2.0. Works with the Compose files you already have.</p>
+          <dl class="compare-points">
+            <dt>Good at</dt>
+            <dd>HTTPS and every TCP port for each container, with ports <code>80</code> and <code>443</code> on your Mac left free. Names and addresses stay the same when containers are recreated, and the local CA only works for <code>.wha.internal</code>.</dd>
+            <dt>Keep in mind</dt>
+            <dd>Whalias needs macOS 26 or later on an Apple Silicon Mac; Linux and Windows are planned. It's built for TCP traffic, works with Docker Desktop and OrbStack, and asks for your administrator password during setup. Releases aren't notarized by Apple yet, so you <a href="./install.html#install-dmg">approve the first launch</a> in System Settings.</dd>
+          </dl>
+        </div>
+      </div>
+
+      <h3 id="choosing-a-domain">Why <code>.wha.internal</code>?</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>How browsers and your Mac treat it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>.wha.internal</code> <span class="badge badge-shipped">Used by Whalias</span></td>
+              <td>Part of <code>.internal</code>, which ICANN set aside in 2024 for private networks. It works like any other domain in browsers, terminals, and database clients.</td>
+            </tr>
+            <tr>
+              <td><code>.localhost</code></td>
+              <td>Browsers send every <code>*.localhost</code> name to <code>127.0.0.1</code>, so all your projects share one address and their ports collide again.</td>
+            </tr>
+            <tr>
+              <td><code>.local</code></td>
+              <td>Used by Bonjour to find devices on your network. Lookups can be slow and behave differently from one tool to the next.</td>
+            </tr>
+            <tr>
+              <td><code>.dev</code> / <code>.app</code></td>
+              <td>Real public domains. Browsers force HTTPS on them, and a name you make up may belong to a real website.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="security-and-ca">Security</h2>
+      <p>
+        Setup adds a few things to your Mac. Here is what they are for and how they are protected.
+      </p>
+
+      <h3 id="why-local-ca">Why Whalias adds a certificate authority</h3>
+      <p>
+        Browsers need a trusted certificate for <code>https://</code>, and features like secure cookies, passkeys, service workers, and camera access only work over HTTPS. Public authorities like Let's Encrypt can't issue certificates for a private name such as <code>.wha.internal</code>, so setup creates a certificate authority (CA) on your Mac and adds it to the System keychain.
+      </p>
+      <p>
+        Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting; see <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>.
+      </p>
+
+      <h3 id="ca-restricted">It only works for <code>.wha.internal</code></h3>
+      <div class="callout callout-security">
+        <div class="callout-title">The Whalias CA is limited to <code>.wha.internal</code></div>
+        <p>
+          The CA certificate carries a rule, called a name constraint, that limits it to <code>.wha.internal</code> names. macOS and browsers enforce that rule, so they reject any certificate from this CA for <code>github.com</code>, your bank, or any other site.
+        </p>
+      </div>
+
+      <h3 id="keys-local">Where the key is kept</h3>
+      <p>
+        Each Mac creates its own CA during setup. The private key is stored in the <code>whalias-data</code> Docker volume, and only the public certificate is copied to your Mac. Treat that volume like any other secret and keep it on your machine. Uninstall deletes it along with the CA.
+      </p>
+      <p>
+        Whalias is a development tool for your own Mac. It isn't meant for servers or shared machines.
+      </p>
+
+      <h3 id="admin-password">Why setup asks for your password</h3>
+      <p>
+        The Whalias app runs as you. Setup asks for your administrator password once so it can:
+      </p>
+      <ul>
+        <li>Add the Whalias CA to the System keychain.</li>
+        <li>Tell your Mac where to look up <code>.wha.internal</code> names.</li>
+        <li>Install the background helper that connects your Mac to your containers, so names keep working when the app is closed.</li>
+        <li>Install the <code>whalias</code> command.</li>
+      </ul>
+      <p>
+        Starting, stopping, and restarting Whalias don't need a password. <strong>Repair</strong>, the CA buttons, and the hosts-file setting ask again because they change system files. You can remove the CA on its own from <a href="./running.html#settings-maintenance">Settings &rarr; Maintenance &rarr; Remove CA trust</a>, and <a href="./install.html#uninstall">Uninstall</a> removes everything setup added.
+      </p>
+
+      <h2 id="scope-and-limits">What Whalias handles</h2>
+      <ul>
+        <li><strong>Every TCP port.</strong> Web servers, databases, caches, SSH, and gRPC are all reachable by name. You don't need <code>ports:</code> or <code>EXPOSE</code>.</li>
+        <li><strong>TCP traffic.</strong> UDP services, including HTTP/3, aren't supported yet.</li>
+        <li><strong>Connections from your Mac.</strong> Containers keep reaching each other by their usual Compose names, like <code>db</code>.</li>
+        <li><strong>Your existing ports.</strong> Anything you publish with <code>-p</code> or <code>ports:</code> keeps working, so you can try Whalias without changing shared Compose files.</li>
+        <li><strong>Compose and <code>docker run</code>.</strong> Compose projects work as they are. For <code>docker run</code>, put the container on a network you created; see <a href="./containers.html#networks">Docker networks</a>.</li>
+        <li><strong>Docker Desktop and OrbStack.</strong> Whalias uses your current local Docker context. Other local engines, such as Colima or Rancher Desktop, haven't been tested, and remote contexts can't be used.</li>
+      </ul>
+
+      <h2 id="platform-status">Platform support</h2>
+      <p>
+        Whalias is available for Apple Silicon Macs running Docker Desktop or OrbStack. Linux and Windows versions are planned.
+      </p>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Status</th>
+              <th>Requirements</th>
+              <th>What you get</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong><a href="./install.html#macos">macOS</a></strong></td>
+              <td><span class="badge badge-shipped">Available</span></td>
+              <td>macOS 26 or later on Apple Silicon, with Docker Desktop or OrbStack</td>
+              <td>The Whalias app, the menu bar icon, <code>.wha.internal</code> names with HTTPS, and the <code>whalias</code> command.</td>
+            </tr>
+            <tr>
+              <td><strong><a href="./install.html#linux">Linux</a></strong></td>
+              <td><span class="badge badge-planned">Planned</span></td>
+              <td>To be announced</td>
+              <td><a href="./install.html#linux">Planned for a future release</a>.</td>
+            </tr>
+            <tr>
+              <td><strong><a href="./install.html#windows">Windows</a></strong></td>
+              <td><span class="badge badge-planned">Planned</span></td>
+              <td>To be announced</td>
+              <td><a href="./install.html#windows">Planned for a future release</a>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Preserved Linux and Windows copy for future releases -->
+      <template data-preserved-future-copy="docs-platform-matrix-planned">
+        <table class="data-table">
+          <tbody>
+            <tr>
+              <td><strong><a href="./install.html#linux">Linux</a></strong></td>
+              <td><span class="badge badge-planned">Planned</span></td>
+              <td>Ubuntu, Debian, Fedora, RHEL, or Arch Linux with systemd, and Docker Engine or Docker Desktop</td>
+              <td><code>.wha.internal</code> names with HTTPS, and the <code>whalias</code> command for listing and opening them in the terminal.</td>
+            </tr>
+            <tr>
+              <td><strong><a href="./install.html#windows">Windows</a></strong></td>
+              <td><span class="badge badge-planned">Planned</span></td>
+              <td>Windows 11 with Docker Desktop</td>
+              <td>The Whalias app in the system tray, <code>.wha.internal</code> names with HTTPS, and the <code>whalias</code> command. The installer comes from GitHub Releases, and a winget package is planned.</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+      <nav class="docs-pager" aria-label="Pagination">
+        <a class="pager-card pager-next" href="./install.html">
+          <span class="pager-label">Next</span>
+          <span class="pager-title">Installation</span>
+        </a>
+      </nav>
+    </article>
+  </main>
+
+  <aside class="docs-toc" aria-label="On this page">
+    <div class="toc-inner">
+      <div class="toc-heading">On this page</div>
+      <nav data-toc></nav>
+    </div>
+  </aside>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo-row">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+          <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+        </svg>
+        <strong>Whalias</strong>
+      </div>
+      <p>Container domains and trusted HTTPS under <code>.wha.internal</code> for Docker.</p>
+      <p class="footer-meta">Apache-2.0 License &middot; Copyright 2026 Anthony W. Rainer</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Documentation</div>
+      <a href="./docs.html">Overview</a>
+      <a href="./install.html">Installation</a>
+      <a href="./running.html">Running Whalias</a>
+      <a href="./containers.html">Configuring Containers</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Platforms</div>
+      <a href="./install.html#macos">macOS (Apple Silicon)</a>
+      <a href="./install.html#linux">Linux (Planned)</a>
+      <a href="./install.html#windows">Windows (Planned)</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Project</div>
+      <a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository</a>
+      <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+      <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">Report an Issue</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

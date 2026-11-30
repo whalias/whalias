@@ -1,0 +1,41 @@
+# Checks a version tag. release.sh builds the disk image, creates the GitHub
+# release, and updates the Homebrew tap. This workflow does not build a second
+# image or a second disk image, so the cask checksum stays the one release.sh
+# published.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test ./...
+
+  macos:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Helper tests
+        run: /bin/sh host/macos/wgselect_test.sh
+      - name: Bootstrap tests
+        run: /bin/sh app/macos/scripts/bootstrap_test.sh
+      - name: The pinned digest is the published image
+        run: |
+          pinned=$(/usr/bin/sed -n 's/.*static let digest = "\(sha256:[0-9a-f]*\)".*/\1/p' app/macos/Sources/Whalias/Paths.swift)
+          tag=${GITHUB_REF_NAME#v}
+          published=$(/usr/bin/curl -fsS "https://hub.docker.com/v2/repositories/whalias/whalias/tags/${tag}" | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')
+          test "$pinned" = "$published"

@@ -73,6 +73,26 @@ func LoadOrCreate(dir string) (*CA, error) {
 	}
 }
 
+// ReadCertificatePEM reads ca.crt from dir and returns the canonical public
+// PEM. It does not read ca.key, and it does not create files. A missing,
+// unreadable, or invalid certificate is an error.
+func ReadCertificatePEM(dir string) ([]byte, error) {
+	f, err := openRegularFile(filepath.Join(dir, certFileName))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	pemBytes, err := readBounded(f, certFileName)
+	if err != nil {
+		return nil, err
+	}
+	_, canonical, err := parseRootPEM(pemBytes)
+	if err != nil {
+		return nil, err
+	}
+	return canonical, nil
+}
+
 // CertificatePEM returns the root certificate in PEM form.
 // The private key is not included.
 func (c *CA) CertificatePEM() []byte {
@@ -268,19 +288,8 @@ func load(certPath, keyPath string) (*CA, error) {
 	if err != nil {
 		return nil, err
 	}
-	trimmedCert := bytes.TrimSpace(certPEM)
-	if !bytes.HasPrefix(trimmedCert, []byte("-----BEGIN CERTIFICATE-----")) {
-		return nil, errors.New("ca: certificate PEM has unexpected prefix")
-	}
-	block, rest := pem.Decode(trimmedCert)
-	if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(bytes.TrimSpace(rest)) != 0 {
-		return nil, errors.New("ca: certificate PEM must contain a single certificate block")
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
+	cert, canonicalCertPEM, err := parseRootPEM(certPEM)
 	if err != nil {
-		return nil, fmt.Errorf("ca: parse certificate: %w", err)
-	}
-	if err := checkRoot(cert); err != nil {
 		return nil, err
 	}
 	key, err := parseKey(keyPEM)
@@ -293,8 +302,27 @@ func load(certPath, keyPath string) (*CA, error) {
 	if err := keyFile.Chmod(0o600); err != nil {
 		return nil, fmt.Errorf("ca: restrict key: %w", err)
 	}
-	canonicalCertPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
 	return &CA{cert: cert, key: key, certPEM: canonicalCertPEM}, nil
+}
+
+func parseRootPEM(certPEM []byte) (*x509.Certificate, []byte, error) {
+	trimmedCert := bytes.TrimSpace(certPEM)
+	if !bytes.HasPrefix(trimmedCert, []byte("-----BEGIN CERTIFICATE-----")) {
+		return nil, nil, errors.New("ca: certificate PEM has unexpected prefix")
+	}
+	block, rest := pem.Decode(trimmedCert)
+	if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(bytes.TrimSpace(rest)) != 0 {
+		return nil, nil, errors.New("ca: certificate PEM must contain a single certificate block")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ca: parse certificate: %w", err)
+	}
+	if err := checkRoot(cert); err != nil {
+		return nil, nil, err
+	}
+	canonical := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
+	return cert, canonical, nil
 }
 
 func checkRoot(cert *x509.Certificate) error {

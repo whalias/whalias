@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- KeepAlive stays false. After the helper tears the utun down it must stay down. UserName stays absent so launchd runs this daemon as root. AbandonProcessGroup stays false so launchd reaps wireguard-go and any stuck docker client when the helper exits. -->
+	<!-- KeepAlive stays false. The helper stays running when it closes the utun, so it can open the tunnel again. Launchd does not restart the helper if that process exits. UserName stays absent so launchd runs this daemon as root. AbandonProcessGroup stays false so launchd reaps wireguard-go and any stuck child when the helper exits. AssociatedBundleIdentifiers names the app so Login Items shows Whalias. -->
 	<key>Label</key>
 	<string>dev.whalias.tunnel</string>
 	<key>ProgramArguments</key>
@@ -16,6 +16,10 @@
 	<false/>
 	<key>AbandonProcessGroup</key>
 	<false/>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>dev.whalias.app</string>
+	</array>
 	<key>StandardOutPath</key>
 	<string>/var/log/whalias/tunnel.log</string>
 	<key>StandardErrorPath</key>

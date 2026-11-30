@@ -38,10 +38,9 @@ const (
 func main() {
 	log.SetFlags(log.LstdFlags)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-	if err := run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		log.Fatal(err)
-	}
+	code := runCLI(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func run(ctx context.Context) error {
@@ -50,7 +49,7 @@ func run(ctx context.Context) error {
 	if err := wg.CheckDirs(dataDir, keysDir); err != nil {
 		return err
 	}
-	book, err := address.Open(dataDir + "/addresses.json")
+	book, err := address.Open(addressPath())
 	if err != nil {
 		return err
 	}
@@ -294,8 +293,10 @@ func (c *controller) reconcileContainers(ctx context.Context) {
 		if live[entry.Identity] {
 			continue
 		}
-		if entry.Bridge != "" {
-			if err := c.book.SetRuntime(entry.Identity, "", "", 0); err != nil {
+		// A stop already cleared Bridge. A later remove must still drop the
+		// container name, or ls would keep a container that no longer exists.
+		if entry.Bridge != "" || entry.Container != "" || entry.Running || entry.HTTPS || entry.HTTPPort != 0 || entry.H2C {
+			if err := c.book.SetRuntime(entry.Identity, address.Runtime{}); err != nil {
 				log.Printf("clear runtime %s: %v", entry.Identity, err)
 			}
 		}
@@ -306,6 +307,13 @@ func (c *controller) reconcileContainers(ctx context.Context) {
 		}
 	}
 	c.prunedOnce = true
+	released, err := c.book.Release()
+	if err != nil {
+		log.Printf("release addresses: %v", err)
+	}
+	for _, ip := range released {
+		log.Printf("released %s: its container has been gone for %d days", ip, int(address.ReleaseAfter.Hours()/24))
+	}
 }
 
 func (c *controller) handle(ctx context.Context, ev docker.Event) {
@@ -368,18 +376,22 @@ func (c *controller) syncContainer(ctx context.Context, ctr docker.Container) er
 	if c.skipContainer(ctr) {
 		return nil
 	}
-	names := address.DNSNames(ctr.Name, ctr.Labels)
+	names, sources := address.DNSNames(ctr.Name, ctr.Labels)
 	if len(names) == 0 {
 		return nil
 	}
 	id := address.Identity(ctr.Name, ctr.Labels)
-	ip, err := c.book.Upsert(id, names)
+	ip, err := c.book.Upsert(id, names, sources)
 	if err != nil {
 		return err
 	}
+	rt := address.Runtime{
+		Container: ctr.Name,
+		Running:   ctr.State == "running",
+	}
 	bridge := bridgeIP(ctr, c.join.IsJoined)
 	if bridge == "" {
-		if err := c.book.SetRuntime(id, address.Preferred(names), "", 0); err != nil {
+		if err := c.book.SetRuntime(id, rt); err != nil {
 			return err
 		}
 		return nat.Remove(ctx, c.natRun, ip.String())
@@ -393,7 +405,11 @@ func (c *controller) syncContainer(ctx context.Context, ctr docker.Container) er
 		log.Printf("probe %s: %v", ctr.Name, err)
 		decision = proxy.Decision{}
 	}
-	if err := c.book.SetRuntime(id, address.Preferred(names), bridge, decision.HTTPPort); err != nil {
+	rt.Bridge = bridge
+	rt.HTTPS = decision.HTTPS
+	rt.HTTPPort = decision.HTTPPort
+	rt.H2C = decision.HTTPPort > 0 && ctr.Labels["dev.whalias.upstream"] == "h2c"
+	if err := c.book.SetRuntime(id, rt); err != nil {
 		return err
 	}
 	return nat.Install(ctx, c.natRun, ip.String(), bridge, decision.Redirect)

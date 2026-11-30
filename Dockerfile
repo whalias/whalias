@@ -15,7 +15,8 @@ COPY go.mod go.sum ./
 COPY cmd ./cmd
 COPY internal ./internal
 ENV CGO_ENABLED=0
-RUN go build -o /out/whalias ./cmd/whalias
+ARG VERSION=dev
+RUN go build -ldflags "-X main.version=${VERSION}" -o /out/whalias ./cmd/whalias
 
 FROM alpine:3.22
 RUN apk add --no-cache iproute2 iptables wireguard-tools

@@ -1,0 +1,4 @@
+host/macos/build-wireguard.sh writes the arm64 pair into this directory:
+wireguard-go
+wg
+The app build copies those two into the bundle when both are present. License texts come from this directory when a file is here, and otherwise from host/macos/licenses/. First launch installs the pair under /usr/local/libexec/whalias. The helper selects /opt/homebrew/bin, then /usr/local/bin, then the libexec copies.

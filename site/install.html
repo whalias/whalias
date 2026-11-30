@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Installation — Whalias</title>
+  <meta name="description" content="Install Whalias on an Apple Silicon Mac, trust its certificate in Firefox, Node.js, and Python, and uninstall it cleanly.">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      try {
+        var saved = localStorage.getItem('whalias-theme');
+        if (saved === 'light' || saved === 'dark') {
+          root.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+      try {
+        var OS_KEY = 'whalias-os';
+        var NAME_PREFIX = 'whalias:';
+        var VALID_OS = { macos: true, linux: true, windows: true };
+        var now = Date.now();
+        var os = '';
+        var hash = '';
+        try {
+          hash = String(location.hash || '').replace(/^#/, '');
+          hash = decodeURIComponent(hash);
+        } catch (e) {}
+        if (VALID_OS[hash] === true) {
+          os = hash;
+          var json = JSON.stringify({ os: os, exp: now + 64800000 });
+          try { localStorage.setItem(OS_KEY, json); } catch (e) {}
+          try { sessionStorage.setItem(OS_KEY, json); } catch (e) {}
+          try {
+            if (!window.name || window.name.indexOf(NAME_PREFIX) === 0) {
+              window.name = NAME_PREFIX + json;
+            }
+          } catch (e) {}
+        } else {
+          var raws = [];
+          try { raws.push(localStorage.getItem(OS_KEY)); } catch (e) {}
+          try { raws.push(sessionStorage.getItem(OS_KEY)); } catch (e) {}
+          try {
+            var winName = String(window.name || '');
+            if (winName.indexOf(NAME_PREFIX) === 0) raws.push(winName.slice(NAME_PREFIX.length));
+          } catch (e) {}
+          var best = null;
+          var foundAny = false;
+          for (var i = 0; i < raws.length; i++) {
+            if (!raws[i]) continue;
+            foundAny = true;
+            var pref = null;
+            try { pref = JSON.parse(raws[i]); } catch (e) {}
+            if (pref && VALID_OS[pref.os] === true && typeof pref.exp === 'number' && isFinite(pref.exp) && (!best || pref.exp > best.exp)) {
+              best = pref;
+            }
+          }
+          if (best && now < best.exp) {
+            os = best.os;
+          } else if (foundAny) {
+            try { localStorage.removeItem(OS_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(OS_KEY); } catch (e) {}
+            try {
+              if (String(window.name || '').indexOf(NAME_PREFIX) === 0) window.name = '';
+            } catch (e) {}
+          }
+        }
+        if (!os) {
+          var nav = window.navigator || {};
+          var sources = [];
+          try {
+            if (nav.userAgentData && nav.userAgentData.platform) sources.push(nav.userAgentData.platform);
+          } catch (e) {}
+          sources.push(nav.platform, nav.userAgent);
+          for (var s = 0; s < sources.length && !os; s++) {
+            var platform = String(sources[s] || '');
+            if (!platform) continue;
+            if (/win/i.test(platform)) {
+              os = 'windows';
+            } else if (/mac|iphone|ipad|ipod/i.test(platform)) {
+              os = 'macos';
+            } else if (/linux|x11|cros|chrome ?os|android/i.test(platform)) {
+              os = 'linux';
+            }
+          }
+          if (!os) os = 'macos';
+        }
+        root.setAttribute('data-os', os);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    .page-eyebrow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.85rem;
+    }
+    .doc-lead {
+      font-size: 1.125rem;
+      line-height: 1.65;
+      color: var(--ink-secondary);
+      margin-top: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .install-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1rem 0 1.25rem;
+    }
+    .docs-prose ol.install-steps {
+      list-style: none;
+      padding: 0;
+      margin: 1rem 0 1.5rem;
+      display: grid;
+      gap: 0.75rem;
+    }
+    .install-steps li {
+      display: grid;
+      grid-template-columns: 26px 1fr;
+      gap: 0.8rem;
+      align-items: start;
+      padding: 0.85rem 1rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .install-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--border-strong);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-top: 0.08rem;
+    }
+    .install-steps li p {
+      margin: 0.25rem 0 0;
+      font-size: 0.91rem;
+      line-height: 1.56;
+      color: var(--ink-secondary);
+    }
+    .os-panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.85rem;
+      margin-bottom: 1.15rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .docs-prose .os-panel-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0;
+    }
+    .runtime-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 0.875rem;
+      margin: 1rem 0 1.5rem;
+    }
+    .runtime-card {
+      padding: 0.95rem 1.05rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .runtime-card h3 {
+      margin: 0 0 0.35rem;
+      font-size: 0.92rem;
+      color: var(--ink);
+    }
+    .runtime-card p {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.52;
+      color: var(--ink-secondary);
+    }
+    .section-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 2.5rem 0 2rem;
+    }
+  </style>
+  <script src="./assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html" aria-label="Whalias home">
+      <svg class="brand-mark" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+        <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+      </svg>
+      <span class="brand-name">Whalias</span>
+      <span class="brand-domain">.wha.internal</span>
+    </a>
+
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a class="nav-link" href="./index.html">Overview</a>
+      <a class="nav-link" href="./docs.html">Docs</a>
+      <a class="nav-link" href="./install.html" aria-current="page">Install</a>
+      <a class="nav-link" href="./running.html">Running</a>
+      <a class="nav-link" href="./containers.html">Containers</a>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="search-trigger" data-search-open aria-label="Search documentation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Search docs</span>
+        <kbd>/</kbd>
+      </button>
+      <a class="header-ext" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">Releases</a>
+      <a class="header-github" href="https://github.com/whalias/whalias" target="_blank" rel="noopener" aria-label="Whalias on GitHub">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme" title="Toggle light/dark theme">
+        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-17.07 7.07 1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <button type="button" class="nav-toggle" data-nav-toggle aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="docs-shell">
+  <aside class="docs-sidebar" aria-label="Documentation">
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Getting Started</div>
+      <a class="sidebar-link" href="./docs.html">Overview</a>
+      <a class="sidebar-link" href="./install.html" aria-current="page">Installation</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./install.html#macos">macOS</a>
+        <a class="sidebar-sublink" href="./install.html#linux">Linux <span class="badge badge-planned">Planned</span></a>
+        <a class="sidebar-sublink" href="./install.html#windows">Windows <span class="badge badge-planned">Planned</span></a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Using Whalias</div>
+      <a class="sidebar-link" href="./running.html">Running Whalias</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./running.html#macos-app">Window and menu bar</a>
+        <a class="sidebar-sublink" href="./running.html#settings">Settings</a>
+        <a class="sidebar-sublink" href="./running.html#cli">Command line</a>
+        <a class="sidebar-sublink" href="./running.html#troubleshooting">Troubleshooting</a>
+      </div>
+      <a class="sidebar-link" href="./containers.html">Configuring Containers</a>
+      <div class="sidebar-sublinks">
+        <a class="sidebar-sublink" href="./containers.html#simulator">Name preview</a>
+        <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
+        <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
+        <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+        <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
+        <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
+      </div>
+    </div>
+    <div class="sidebar-group">
+      <div class="sidebar-heading">Project</div>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
+      <a class="sidebar-link" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases &nearr;</a>
+    </div>
+  </aside>
+
+  <main id="main-content" class="docs-main">
+    <article class="docs-prose">
+      <div class="page-eyebrow">
+        <span class="badge badge-navy">Getting Started</span>
+        <span class="badge badge-shipped">macOS available</span>
+        <span class="badge badge-planned">Linux &amp; Windows planned</span>
+      </div>
+      <h1>Installation</h1>
+      <p class="doc-lead">
+        On a Mac, the Whalias app is the installer. Open it, click <strong>Install</strong>, enter your password once, and your containers have names.
+      </p>
+
+      <div class="os-switcher" data-os-switcher role="group" aria-label="Operating system">
+        <button type="button" class="os-btn is-active" data-os-choice="macos" aria-pressed="true">macOS</button>
+        <button type="button" class="os-btn" data-os-choice="linux" aria-pressed="false">Linux <span class="badge badge-planned">Planned</span></button>
+        <button type="button" class="os-btn" data-os-choice="windows" aria-pressed="false">Windows <span class="badge badge-planned">Planned</span></button>
+      </div>
+
+        <!-- ===================== macOS PANEL ===================== -->
+        <div class="os-panel is-active" id="macos" data-os-panel="macos">
+          <div class="os-panel-header">
+            <p class="os-panel-title">macOS (Apple Silicon)</p>
+            <span class="badge badge-shipped">Available</span>
+          </div>
+
+          <h2 id="macos-requirements">Requirements</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Requirement</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>macOS</strong></td>
+                  <td>macOS 26 or later</td>
+                </tr>
+                <tr>
+                  <td><strong>Mac</strong></td>
+                  <td>Apple Silicon (M1 or newer)</td>
+                </tr>
+                <tr>
+                  <td><strong>Docker</strong></td>
+                  <td>Docker Desktop or OrbStack, running on your Mac. Whalias uses whichever one your current <code>docker</code> context points to. Other local engines, such as Colima or Rancher Desktop, haven't been tested.</td>
+                </tr>
+                <tr>
+                  <td><strong>Other software</strong></td>
+                  <td>Nothing else. Everything Whalias needs comes with the app.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="install-dmg">Install from GitHub Releases</h2>
+          <div class="install-cta-row">
+            <a class="btn btn-primary" href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener">
+              Download Whalias.dmg
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">
+              All releases
+            </a>
+          </div>
+
+          <ol class="install-steps">
+            <li>
+              <span class="install-step-num">1</span>
+              <div>
+                <strong>Download <code>Whalias.dmg</code></strong>
+                <p>
+                  Get it from the <a href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener">latest release</a> on GitHub.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="install-step-num">2</span>
+              <div>
+                <strong>Drag Whalias to Applications</strong>
+                <p>
+                  Open the disk image and drag <strong>Whalias</strong> to your Applications folder. Open it from there, not from the disk image.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="install-step-num">3</span>
+              <div>
+                <strong>Allow the first launch</strong>
+                <p>
+                  Releases aren't notarized by Apple yet, so macOS may block the first launch. If it does, go to <strong>System Settings &rarr; Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong>.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="install-step-num">4</span>
+              <div>
+                <strong>Click Install and enter your password</strong>
+                <p>
+                  Make sure Docker Desktop or OrbStack is running, then click <strong>Install</strong>. macOS asks for your administrator password once. Whalias downloads its image from Docker Hub, starts its container, and sets up the pieces listed in <a href="#first-launch-setup">What setup adds</a>.
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="callout callout-info">
+            <div class="callout-title">Open Whalias as yourself</div>
+            <p>
+              Open Whalias the usual way, from Finder or Launchpad. If it's started with <code>sudo</code>, it shows a message and quits. Setup asks for the password it needs on its own.
+            </p>
+          </div>
+
+          <h2 id="install-homebrew">Homebrew (coming soon)</h2>
+          <div class="callout callout-info">
+            <div class="callout-title">Not available yet</div>
+            <p>
+              A Homebrew cask is on the way. Until then, install <code>Whalias.dmg</code> from <a href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.
+            </p>
+          </div>
+
+          <p>
+            When it's ready, the cask will put Whalias in your Applications folder. You'll then open it and click <strong>Install</strong>, the same as above.
+          </p>
+
+          <h2 id="first-launch-setup">What setup adds</h2>
+          <p>
+            Here is everything setup adds to your Mac and to Docker. <a href="#uninstall">Uninstall</a> removes all of it.
+          </p>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>What</th>
+                  <th>Where</th>
+                  <th>What it's for</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Whalias certificate</strong></td>
+                  <td>The System keychain, named <strong>Whalias</strong>. A copy is saved at <code>/etc/whalias/ca.pem</code>.</td>
+                  <td>Lets your browser trust HTTPS on <code>.wha.internal</code> names. It works for those names only; see <a href="./docs.html#security-and-ca">Security</a>.</td>
+                </tr>
+                <tr>
+                  <td><strong>Name lookups</strong></td>
+                  <td><code>/etc/resolver/wha.internal</code></td>
+                  <td>Sends <code>.wha.internal</code> lookups to Whalias. Every other domain is looked up as usual.</td>
+                </tr>
+                <tr>
+                  <td><strong>Background helper</strong></td>
+                  <td>Starts with your Mac. It appears as <strong>Whalias</strong> under Login Items in System Settings.</td>
+                  <td>Connects your Mac to your containers, so names work while the app is closed.</td>
+                </tr>
+                <tr>
+                  <td><strong><code>whalias</code> command</strong></td>
+                  <td><code>/usr/local/bin/whalias</code></td>
+                  <td>Gives you <code>whalias ls</code>, <code>whalias open</code>, and <code>whalias uninstall</code> in the terminal.</td>
+                </tr>
+                <tr>
+                  <td><strong>Settings and logs</strong></td>
+                  <td><code>/etc/whalias/</code>, <code>/var/lib/whalias/</code>, and <code>/var/log/whalias/</code></td>
+                  <td>Your setup choices, the Docker engine Whalias uses, and the helper's logs.</td>
+                </tr>
+                <tr>
+                  <td><strong>Whalias container, network, and volume</strong></td>
+                  <td>In Docker: the <code>whalias</code> container, the <code>whalias</code> network, and the <code>whalias-data</code> volume.</td>
+                  <td>The service that names your containers, issues their certificates, and forwards traffic to them.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>
+            On first launch, Whalias also adds itself to <strong>Start Whalias when you log in</strong>. You can turn that off in <a href="./running.html#settings-general">Settings</a>.
+          </p>
+        </div>
+
+        <!-- ===================== LINUX PANEL ===================== -->
+        <div class="os-panel" id="linux" data-os-panel="linux" hidden>
+          <div class="planned-os-card">
+            <span class="badge badge-planned">Planned</span>
+            <h3>Linux support is coming</h3>
+            <p>
+              Linux support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+            </p>
+            <div class="planned-os-actions">
+              <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+              <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================== WINDOWS PANEL ===================== -->
+        <div class="os-panel" id="windows" data-os-panel="windows" hidden>
+          <div class="planned-os-card">
+            <span class="badge badge-planned">Planned</span>
+            <h3>Windows support is coming</h3>
+            <p>
+              Windows support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+            </p>
+            <div class="planned-os-actions">
+              <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+              <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+            </div>
+          </div>
+        </div>
+
+      <hr class="section-divider">
+
+      <h2 id="ca-trust">Trusting the Whalias certificate</h2>
+      <div class="os-switcher" data-os-switcher role="group" aria-label="Operating system">
+        <button type="button" class="os-btn is-active" data-os-choice="macos" aria-pressed="true">macOS</button>
+        <button type="button" class="os-btn" data-os-choice="linux" aria-pressed="false">Linux <span class="badge badge-planned">Planned</span></button>
+        <button type="button" class="os-btn" data-os-choice="windows" aria-pressed="false">Windows <span class="badge badge-planned">Planned</span></button>
+      </div>
+
+      <div class="os-panel is-active" data-os-panel="macos">
+      <p>
+        Setup adds the Whalias certificate to your System keychain and saves a copy at <code>/etc/whalias/ca.pem</code>. Most apps on your Mac read the keychain, so they trust <code>.wha.internal</code> sites right away. A few keep their own list of certificates and need one extra step.
+      </p>
+
+      <div class="runtime-grid">
+        <div class="runtime-card">
+          <h3>Works right away</h3>
+          <p>
+            <strong>Safari, Chrome</strong>, and other Chromium browsers such as Edge, Brave, and Arc. Programs written in <strong>Go</strong> also read the keychain.
+          </p>
+        </div>
+        <div class="runtime-card">
+          <h3>Firefox</h3>
+          <p>
+            Open <code>about:config</code> and set <code>security.enterprise_roots.enabled</code> to <code>true</code>. You can also import <code>/etc/whalias/ca.pem</code> under Settings &rarr; Privacy &amp; Security &rarr; View Certificates &rarr; Authorities.
+          </p>
+        </div>
+        <div class="runtime-card">
+          <h3>Node.js</h3>
+          <p>
+            Set <code>NODE_EXTRA_CA_CERTS=/etc/whalias/ca.pem</code>. It adds the Whalias certificate to the ones Node already trusts, so you can put it in your shell profile.
+          </p>
+        </div>
+        <div class="runtime-card">
+          <h3>Python and <code>curl</code></h3>
+          <p>
+            <code>REQUESTS_CA_BUNDLE</code>, <code>SSL_CERT_FILE</code>, and <code>curl --cacert</code> swap out the whole certificate list. Use them on single commands that talk to <code>.wha.internal</code>. Set globally, they break HTTPS to public sites.
+          </p>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sh</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code># ~/.zshrc: safe to keep on all the time
+export NODE_EXTRA_CA_CERTS=/etc/whalias/ca.pem
+
+# One command at a time
+curl --cacert /etc/whalias/ca.pem https://web.myproject.wha.internal/
+REQUESTS_CA_BUNDLE=/etc/whalias/ca.pem python3 client.py</code></pre>
+      </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="linux" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Linux support is coming</h3>
+          <p>
+            Linux support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="windows" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Windows support is coming</h3>
+          <p>
+            Windows support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+          </div>
+        </div>
+      </div>
+
+      <h2 id="uninstall">Uninstalling</h2>
+      <div class="os-switcher" data-os-switcher role="group" aria-label="Operating system">
+        <button type="button" class="os-btn is-active" data-os-choice="macos" aria-pressed="true">macOS</button>
+        <button type="button" class="os-btn" data-os-choice="linux" aria-pressed="false">Linux <span class="badge badge-planned">Planned</span></button>
+        <button type="button" class="os-btn" data-os-choice="windows" aria-pressed="false">Windows <span class="badge badge-planned">Planned</span></button>
+      </div>
+
+      <div class="os-panel is-active" data-os-panel="macos">
+      <p>
+        You can uninstall from the app or from the terminal. Both do the same cleanup.
+      </p>
+      <ol>
+        <li><strong>In the app:</strong> open <strong>Settings &rarr; Maintenance</strong>, click <strong>Uninstall</strong>, and confirm.</li>
+        <li><strong>In the terminal:</strong> run <code>whalias uninstall</code>. macOS asks for your password.</li>
+      </ol>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sh</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>whalias uninstall</code></pre>
+      </div>
+
+      <p>
+        When it finishes, drag Whalias from Applications to the Trash.
+      </p>
+
+      <h3 id="what-uninstall-removes">What uninstall removes</h3>
+      <ul>
+        <li><strong>The background helper</strong> and its connection to your containers.</li>
+        <li><strong>The Whalias container, network, and volume.</strong> The volume holds the certificate's private key, so the key goes with it. Containers you connected to the <code>whalias</code> network keep running.</li>
+        <li><strong>The Whalias certificate</strong> in your System keychain.</li>
+        <li><strong>The Whalias lines in <code>/etc/hosts</code></strong>, if you turned on <a href="./running.html#settings-general">Hosts-file fallback</a>. The rest of the file stays as it was.</li>
+        <li><strong>Name lookups, the <code>whalias</code> command, settings, and logs:</strong> <code>/etc/resolver/wha.internal</code>, <code>/usr/local/bin/whalias</code>, <code>/etc/whalias/</code>, <code>/var/lib/whalias/</code>, and <code>/var/log/whalias/</code>.</li>
+      </ul>
+      <p>
+        Your own containers, images, volumes, and Compose projects stay as they are. The Whalias image stays in Docker too; remove it from Docker Desktop or OrbStack if you want the space back.
+      </p>
+
+      <h3 id="uninstall-edge-cases">If Docker is stopped, or the app is already in the Trash</h3>
+      <ul>
+        <li><strong>Docker is stopped.</strong> Uninstall still cleans up your Mac, then tells you: <code>Docker did not answer. The whalias container, the whalias bridge, and the whalias-data volume were left.</code> Start Docker and run the commands below to finish.</li>
+        <li><strong>You moved the app to the Trash first.</strong> Whalias keeps working until the background helper next starts, usually when you restart your Mac. At that point the helper sees the app is gone and removes everything listed above, including itself. The Docker parts are removed only if Docker is running then. Running <strong>Uninstall</strong> first is quicker.</li>
+      </ul>
+
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">sh</span>
+          <button type="button" class="copy-btn" data-copy>Copy</button>
+        </div>
+        <pre><code>docker rm -f whalias
+docker network rm whalias
+docker volume rm whalias-data</code></pre>
+      </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="linux" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Linux support is coming</h3>
+          <p>
+            Linux support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-panel" data-os-panel="windows" hidden>
+        <div class="planned-os-card">
+          <span class="badge badge-planned">Planned</span>
+          <h3>Windows support is coming</h3>
+          <p>
+            Windows support is planned for a future release. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready.
+          </p>
+          <div class="planned-os-actions">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-os-choice="macos">View macOS instructions</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="docs-pager" aria-label="Pagination">
+        <a class="pager-card pager-prev" href="./docs.html">
+          <span class="pager-label">Previous</span>
+          <span class="pager-title">Overview</span>
+        </a>
+        <a class="pager-card pager-next" href="./running.html">
+          <span class="pager-label">Next</span>
+          <span class="pager-title">Running Whalias</span>
+        </a>
+      </nav>
+
+      <!-- Preserved Linux and Windows copy for future releases -->
+      <template data-preserved-future-copy="linux-install">
+        <div class="os-panel-header">
+          <p class="os-panel-title">Linux (Docker Engine and Docker Desktop)</p>
+          <span class="badge badge-planned">Planned</span>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Linux support is planned</div>
+          <p>
+            Linux support is planned for a future release. It brings the same <code>.wha.internal</code> names and trusted HTTPS to Docker on Linux. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready. Here's what's planned.
+          </p>
+        </div>
+
+        <h2 id="linux-requirements">Requirements</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Requirement</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Linux</strong></td>
+                <td>Ubuntu, Debian, Fedora, RHEL, or Arch Linux, with systemd 246 or later</td>
+              </tr>
+              <tr>
+                <td><strong>Docker</strong></td>
+                <td>Docker Engine, installed the standard way so it runs as root, or Docker Desktop for Linux. Rootless Docker, Podman, and other engines haven't been tested.</td>
+              </tr>
+              <tr>
+                <td><strong>Name lookups</strong></td>
+                <td>systemd-resolved, which most of these distributions use. Support for NetworkManager's dnsmasq plugin is planned for systems that use it.</td>
+              </tr>
+              <tr>
+                <td><strong>Other software</strong></td>
+                <td>Nothing else for Docker Engine. For Docker Desktop, Whalias uses the WireGuard support built into Linux, and brings its own copy if your system lacks it.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="linux-install">Install</h2>
+        <p>
+          Linux downloads will be on <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>, and the steps will be posted here. Make sure Docker is running first. Setup asks for your administrator password once, then your containers have names.
+        </p>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Run setup as yourself</div>
+          <p>
+            Start setup as your usual user, not with <code>sudo</code>. It asks for the password it needs on its own.
+          </p>
+        </div>
+
+        <h2 id="linux-setup-adds">What setup adds</h2>
+        <p>
+          Here is everything setup will add to your computer and to Docker. <a href="#linux-uninstall">Uninstall</a> removes all of it.
+        </p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>What</th>
+                <th>Where</th>
+                <th>What it's for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Whalias certificate</strong></td>
+                <td>Your system's certificate store. On Debian and Ubuntu that's <code>/usr/local/share/ca-certificates/whalias.crt</code>. Chrome and Firefox get it too. A copy is saved at <code>/etc/whalias/ca.pem</code>.</td>
+                <td>Lets your browser trust HTTPS on <code>.wha.internal</code> names. It works for those names only; see <a href="./docs.html#security-and-ca">Security</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Name lookups</strong></td>
+                <td><code>/etc/systemd/resolved.conf.d/whalias.conf</code></td>
+                <td>Sends <code>.wha.internal</code> lookups to Whalias. Every other domain is looked up as usual.</td>
+              </tr>
+              <tr>
+                <td><strong>Background service</strong></td>
+                <td>Docker Desktop only. A system service that starts with your computer.</td>
+                <td>Connects your computer to the virtual machine Docker Desktop runs your containers in, so names work without opening anything.</td>
+              </tr>
+              <tr>
+                <td><strong><code>whalias</code> command</strong></td>
+                <td><code>/usr/local/bin/whalias</code></td>
+                <td>Gives you <code>whalias ls</code>, <code>whalias open</code>, and <code>whalias uninstall</code> in the terminal.</td>
+              </tr>
+              <tr>
+                <td><strong>Settings</strong></td>
+                <td><code>/etc/whalias/</code></td>
+                <td>Your setup choices.</td>
+              </tr>
+              <tr>
+                <td><strong>Whalias containers, networks, and volume</strong></td>
+                <td>In Docker: the <code>whalias</code> container, the Whalias networks, and the <code>whalias-data</code> volume. With Docker Engine, also one small helper container for each of your containers, named <code>whalias-</code> followed by the container's name.</td>
+                <td>The service that names your containers, issues their certificates, and forwards traffic to them.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="linux-cli">Using Whalias</h2>
+        <p>
+          On Linux you use Whalias from the terminal. The <code>whalias</code> command is the same as on a Mac:
+        </p>
+        <ul>
+          <li><code>whalias ls</code> lists your container names and their links. Add <code>--json</code> for scripts.</li>
+          <li><code>whalias open &lt;name&gt;</code> opens a name's link in your default browser. Use the full name as <code>whalias ls</code> shows it, for example <code>whalias open web.myproject.wha.internal</code>.</li>
+          <li><code>whalias uninstall</code> removes Whalias. It asks for your password.</li>
+        </ul>
+
+        <h2 id="linux-ca-trust">Trusting the Whalias certificate</h2>
+        <p>
+          Setup adds the Whalias certificate to your system's store and to Chrome and Firefox, so they trust <code>.wha.internal</code> sites right away. A few apps keep their own list of certificates and need one extra step.
+        </p>
+
+        <div class="runtime-grid">
+          <div class="runtime-card">
+            <h3>Works right away</h3>
+            <p>
+              <strong>Chrome</strong>, <strong>Firefox</strong>, and tools that read the system certificate store, such as <code>curl</code>.
+            </p>
+          </div>
+          <div class="runtime-card">
+            <h3>Node.js</h3>
+            <p>
+              Set <code>NODE_EXTRA_CA_CERTS=/etc/whalias/ca.pem</code>. It adds the Whalias certificate to the ones Node already trusts, so you can put it in your shell profile.
+            </p>
+          </div>
+        </div>
+
+        <h2 id="linux-uninstall">Uninstalling</h2>
+        <p>
+          Run <code>whalias uninstall</code>. It asks for your password, then removes:
+        </p>
+        <ul>
+          <li><strong>The Whalias certificate</strong> from every place setup added it.</li>
+          <li><strong>The background service</strong>, if you use Docker Desktop.</li>
+          <li><strong>The Whalias containers, networks, and volume.</strong> The volume holds the certificate's private key, so the key goes with it. Your containers that were connected to a Whalias network keep running.</li>
+          <li><strong>Name lookups, the <code>whalias</code> command, and settings:</strong> <code>/etc/systemd/resolved.conf.d/whalias.conf</code>, <code>/usr/local/bin/whalias</code>, and <code>/etc/whalias/</code>.</li>
+        </ul>
+        <p>
+          Your own containers, images, volumes, and Compose projects stay as they are. The Whalias image stays in Docker too; remove it if you want the space back.
+        </p>
+        <p>
+          If Docker is stopped, uninstall still cleans up your computer, then tells you: <code>Docker did not answer. The whalias container, the whalias bridge, and the whalias-data volume were left.</code> Start Docker and remove them, along with the Whalias helper containers if you use Docker Engine.
+        </p>
+      </template>
+
+      <template data-preserved-future-copy="windows-install">
+        <div class="os-panel-header">
+          <p class="os-panel-title">Windows 11 (Docker Desktop)</p>
+          <span class="badge badge-planned">Planned</span>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Windows support is planned</div>
+          <p>
+            Windows 11 support is planned for a future release. Whalias will be an app in your system tray that works like the Mac app. Watch <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a> to hear when it's ready. Here's what's planned.
+          </p>
+        </div>
+
+        <h2 id="windows-requirements">Requirements</h2>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Requirement</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Windows</strong></td>
+                <td>Windows 11</td>
+              </tr>
+              <tr>
+                <td><strong>Docker</strong></td>
+                <td>Docker Desktop, running on your PC</td>
+              </tr>
+              <tr>
+                <td><strong>Other software</strong></td>
+                <td>Nothing else. Everything Whalias needs comes with the app.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="windows-install">Install from GitHub Releases</h2>
+        <ol class="install-steps">
+          <li>
+            <span class="install-step-num">1</span>
+            <div>
+              <strong>Download the installer</strong>
+              <p>
+                Get the Whalias <code>.msi</code> from the <a href="https://github.com/whalias/whalias/releases/latest" target="_blank" rel="noopener">latest release</a> on GitHub.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="install-step-num">2</span>
+            <div>
+              <strong>Allow the installer to run</strong>
+              <p>
+                Early releases aren't signed yet, so Windows SmartScreen may warn you. Click <strong>More info</strong>, then <strong>Run anyway</strong>. If Smart App Control is turned on, Windows may block the installer until releases are signed.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="install-step-num">3</span>
+            <div>
+              <strong>Click Install and approve the prompt</strong>
+              <p>
+                Make sure Docker Desktop is running, open Whalias, and click <strong>Install</strong>. Windows asks for administrator permission once. Whalias downloads its image from Docker Hub, starts its container, and sets up the pieces listed in <a href="#windows-setup-adds">What setup adds</a>.
+              </p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="callout callout-info">
+          <div class="callout-title">Open Whalias as yourself</div>
+          <p>
+            Open Whalias from the Start menu. If it's started with <strong>Run as administrator</strong>, it shows a message and quits. Setup asks for the permission it needs on its own.
+          </p>
+        </div>
+
+        <h2 id="windows-winget">winget (planned)</h2>
+        <div class="callout callout-info">
+          <div class="callout-title">Not available yet</div>
+          <p>
+            A winget package is planned. When it's ready, it will install the same app. You'll then open it and click <strong>Install</strong>, the same as above.
+          </p>
+        </div>
+
+        <h2 id="windows-setup-adds">What setup adds</h2>
+        <p>
+          Here is everything setup will add to your PC and to Docker. <a href="#windows-uninstall">Uninstall</a> removes all of it.
+        </p>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>What</th>
+                <th>Where</th>
+                <th>What it's for</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Whalias certificate</strong></td>
+                <td>The Windows certificate store for your PC, under Trusted Root Certification Authorities, named <strong>Whalias</strong>. A copy is saved in <code>C:\ProgramData\Whalias\</code>.</td>
+                <td>Lets your browser trust HTTPS on <code>.wha.internal</code> names. It works for those names only; see <a href="./docs.html#security-and-ca">Security</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Name lookups</strong></td>
+                <td>A Windows DNS rule for <code>.wha.internal</code></td>
+                <td>Sends <code>.wha.internal</code> lookups to Whalias. Every other domain is looked up as usual.</td>
+              </tr>
+              <tr>
+                <td><strong>Background service</strong></td>
+                <td>A Windows service that starts with your PC</td>
+                <td>Connects your PC to your containers, so names work while the app is closed.</td>
+              </tr>
+              <tr>
+                <td><strong><code>whalias</code> command</strong></td>
+                <td>On your <code>PATH</code></td>
+                <td>Gives you <code>whalias ls</code>, <code>whalias open</code>, and <code>whalias uninstall</code> in the terminal.</td>
+              </tr>
+              <tr>
+                <td><strong>Settings</strong></td>
+                <td><code>C:\ProgramData\Whalias\</code></td>
+                <td>Your setup choices and the Docker engine Whalias uses.</td>
+              </tr>
+              <tr>
+                <td><strong>Whalias container, network, and volume</strong></td>
+                <td>In Docker: the <code>whalias</code> container, the <code>whalias</code> network, and the <code>whalias-data</code> volume.</td>
+                <td>The service that names your containers, issues their certificates, and forwards traffic to them.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          On first launch, Whalias also turns on <strong>Start Whalias when you sign in</strong>. You can turn that off in Settings.
+        </p>
+
+        <h2 id="windows-tray">The tray app</h2>
+        <p>
+          The tray icon works like the Mac menu bar icon.
+        </p>
+        <ul>
+          <li><strong>Closing the window</strong> leaves Whalias in the tray. Your names keep working.</li>
+          <li><strong>The tray menu</strong> shows the current status, up to five of your container links, <strong>Open Whalias</strong>, and <strong>Settings</strong>.</li>
+          <li><strong>Shutdown Whalias</strong> removes the Whalias container and quits, after you confirm. Names stop until you open Whalias again.</li>
+          <li><strong>Settings</strong> has the same <strong>General</strong> and <strong>Maintenance</strong> tabs as on the Mac, including Hosts-file fallback, Repair, Trust CA, and Uninstall.</li>
+        </ul>
+
+        <h2 id="windows-ca-trust">Trusting the Whalias certificate</h2>
+        <p>
+          Setup adds the Whalias certificate to the Windows certificate store. Most apps on your PC read that store, so they trust <code>.wha.internal</code> sites right away. A few keep their own list and need one extra step.
+        </p>
+
+        <div class="runtime-grid">
+          <div class="runtime-card">
+            <h3>Works right away</h3>
+            <p>
+              <strong>Edge</strong>, <strong>Chrome</strong>, and other apps that use the Windows certificate store.
+            </p>
+          </div>
+          <div class="runtime-card">
+            <h3>Firefox</h3>
+            <p>
+              If Firefox warns about a <code>.wha.internal</code> site, open <code>about:config</code> and set <code>security.enterprise_roots.enabled</code> to <code>true</code>.
+            </p>
+          </div>
+          <div class="runtime-card">
+            <h3>Node.js</h3>
+            <p>
+              Set <code>NODE_EXTRA_CA_CERTS</code> to the <code>ca.pem</code> file in <code>C:\ProgramData\Whalias\</code>. It adds the Whalias certificate to the ones Node already trusts.
+            </p>
+          </div>
+        </div>
+
+        <h2 id="windows-uninstall">Uninstalling</h2>
+        <p>
+          You can uninstall from the app or from the terminal. Both do the same cleanup.
+        </p>
+        <ol>
+          <li><strong>In the app:</strong> open <strong>Settings &rarr; Maintenance</strong>, click <strong>Uninstall</strong>, and confirm.</li>
+          <li><strong>In the terminal:</strong> run <code>whalias uninstall</code>. Windows asks for permission.</li>
+        </ol>
+        <p>
+          Removing Whalias in <strong>Settings &rarr; Apps &rarr; Installed apps</strong> runs the same cleanup and removes the app too. Once the winget package is available, <code>winget uninstall</code> will do the same.
+        </p>
+
+        <h3 id="windows-what-uninstall-removes">What uninstall removes</h3>
+        <ul>
+          <li><strong>The background service</strong> and its connection to your containers.</li>
+          <li><strong>The Whalias container, network, and volume.</strong> The volume holds the certificate's private key, so the key goes with it. Containers you connected to the <code>whalias</code> network keep running.</li>
+          <li><strong>The Whalias certificate</strong> in the Windows certificate store.</li>
+          <li><strong>The Whalias lines in your hosts file</strong>, if you turned on Hosts-file fallback. The rest of the file stays as it was.</li>
+          <li><strong>Name lookups, the <code>whalias</code> command, and settings</strong> in <code>C:\ProgramData\Whalias\</code>.</li>
+        </ul>
+        <p>
+          Your own containers, images, volumes, and Compose projects stay as they are. The Whalias image stays in Docker too; remove it from Docker Desktop if you want the space back.
+        </p>
+        <p>
+          If Docker Desktop is stopped, uninstall still cleans up your PC, then tells you: <code>Docker did not answer. The whalias container, the whalias bridge, and the whalias-data volume were left.</code> Start Docker Desktop and remove them there.
+        </p>
+        <p>
+          If you delete the app without uninstalling, Whalias keeps working until the background service next starts, usually when you restart your PC. The service then sees the app is gone and removes everything above, including itself. The Docker parts are removed only if Docker Desktop is running then.
+        </p>
+      </template>
+    </article>
+  </main>
+
+  <aside class="docs-toc" aria-label="On this page">
+    <div class="toc-inner">
+      <div class="toc-heading">On this page</div>
+      <nav data-toc></nav>
+    </div>
+  </aside>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo-row">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true">
+          <path fill="none" stroke="var(--logo-spout, #00B4D8)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" d="M 37.5 28.2 L 37.5 7.8 M 33 12.3 L 37.5 7.8 L 42 12.3 M 37.5 27.5 A 7 7 0 0 0 30.5 20.5 L 19.5 20.5 M 24 16 L 19.5 20.5 L 24 25 M 37.5 27.5 A 7 7 0 0 1 44.5 20.5 L 55.5 20.5 M 51 16 L 55.5 20.5 L 51 25"/>
+          <path fill="var(--logo-whale, #0E4D64)" d="M 26 55 L 51 55 Q 56.5 55, 56.5 49.5 C 56.5 39, 48.5 34.5, 36.5 34.5 C 29 34.5, 24 42, 19.5 42 C 17 42, 16 39.5, 16.5 36.5 L 21.5 31.5 Q 22.8 30, 20.8 29.8 L 14.5 32 L 8 29.8 Q 6.2 29.8, 7.2 31.6 C 9.5 35.5, 11 42, 13.5 47 C 16 52, 20.5 55, 26 55 Z"/>
+        </svg>
+        <strong>Whalias</strong>
+      </div>
+      <p>Container domains and trusted HTTPS under <code>.wha.internal</code> for Docker.</p>
+      <p class="footer-meta">Apache-2.0 License &middot; Copyright 2026 Anthony W. Rainer</p>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Documentation</div>
+      <a href="./docs.html">Overview</a>
+      <a href="./install.html">Installation</a>
+      <a href="./running.html">Running Whalias</a>
+      <a href="./containers.html">Configuring Containers</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Platforms</div>
+      <a href="./install.html#macos">macOS (Apple Silicon)</a>
+      <a href="./install.html#linux">Linux (Planned)</a>
+      <a href="./install.html#windows">Windows (Planned)</a>
+    </div>
+    <div class="footer-col">
+      <div class="footer-heading">Project</div>
+      <a href="https://github.com/whalias/whalias" target="_blank" rel="noopener">GitHub Repository</a>
+      <a href="https://github.com/whalias/whalias/releases" target="_blank" rel="noopener">GitHub Releases</a>
+      <a href="https://github.com/whalias/whalias/issues" target="_blank" rel="noopener">Report an Issue</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

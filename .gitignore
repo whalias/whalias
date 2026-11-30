@@ -7,6 +7,13 @@
 # macOS Finder
 .DS_Store
 
-# Live-check output and generated keys. The script is tracked.
+# Live-check output and generated keys.
 /test/macos/*
-!/test/macos/live-checks.sh
+
+# Swift package and app build output, including Whalias.app and the disk image.
+/app/macos/.build/
+**/.swiftpm/
+
+# Local secrets. Public license texts under host/macos/licenses stay tracked.
+.env
+.env.*
