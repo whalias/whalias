@@ -165,7 +165,7 @@ Building and running the Mac app on the developer's machine costs nothing. Xcode
 
 The steps to that Mac release are [macos-release.md](macos-release.md). Signing stays off that list.
 
-The copies other people run are the DMG on a GitHub release, or the Homebrew cask. A browser download is what marks the app quarantined. An install that never comes from a browser often skips that prompt. An unsigned DMG is allowed from System Settings, Privacy & Security. That is the accepted first distribution.
+The copies other people run are the DMG on a GitHub release, or the Homebrew cask. A browser download is what marks the app quarantined. An install that never comes from a browser often skips that prompt. An unsigned DMG is allowed from System Settings, Privacy & Security. When that pane does not offer Open Anyway, `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` removes the quarantine flag from the copy in Applications. That is the accepted first distribution.
 
 The [Apple Developer Program](https://developer.apple.com/programs/) is $99 USD per year and is deferred until a downloaded app should open without that Settings step. Membership includes the Developer ID certificate and notarization. There is no per-upload fee. Already-signed copies keep running if the membership lapses. Signing the next version requires renewing. Only the Account Holder can create the Developer ID certificate. Prices are shown in local currency at enrollment. Nonprofits, schools, and government bodies can ask Apple to waive the fee.
 

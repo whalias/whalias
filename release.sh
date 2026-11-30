@@ -245,7 +245,9 @@ printf '%s\n' "Pushing main and v$version."
 notes=$(/usr/bin/mktemp "${TMPDIR:-/tmp}/whalias-notes.XXXXXX")
 trap '/bin/rm -f "$notes"' EXIT
 /bin/cat >"$notes" <<EOF
-This app is unsigned. Open the disk image, drag Whalias to Applications, and open it. If macOS blocks it, go to System Settings, Privacy & Security, and choose Open Anyway.
+This app is unsigned. Open the disk image, drag Whalias to Applications, and open it. If macOS blocks it, go to System Settings, Privacy & Security, and choose Open Anyway. When that button is unavailable, run this on the copy in Applications, then open it from there:
+
+    sudo xattr -dr com.apple.quarantine /Applications/Whalias.app
 
 The first launch asks for your password once. Leave the image source on Docker Hub.
 EOF

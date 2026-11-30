@@ -367,8 +367,15 @@
               <div>
                 <strong>Allow the first launch</strong>
                 <p>
-                  Releases aren't notarized by Apple yet, so macOS may block the first launch. If it does, go to <strong>System Settings &rarr; Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong>.
+                  Releases aren't notarized by Apple yet, so macOS may block the first launch. If it does, go to <strong>System Settings &rarr; Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong>. When that button is unavailable, run this on the copy in Applications, then open it from there:
                 </p>
+                <div class="code-block">
+                  <div class="code-header">
+                    <span class="code-lang">sh</span>
+                    <button type="button" class="copy-btn" data-copy>Copy</button>
+                  </div>
+                  <pre><code>sudo xattr -dr com.apple.quarantine /Applications/Whalias.app</code></pre>
+                </div>
               </div>
             </li>
             <li>

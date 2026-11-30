@@ -1097,8 +1097,8 @@
       title: 'Install on macOS',
       page: 'Install',
       href: './install.html#macos',
-      keywords: 'install macos arm64 apple silicon app whalias.dmg dmg download requirements orbstack docker desktop gatekeeper open anyway',
-      desc: 'Download Whalias.dmg, drag it to Applications, and click Install.'
+      keywords: 'install macos arm64 apple silicon app whalias.dmg dmg download requirements orbstack docker desktop gatekeeper open anyway quarantine xattr',
+      desc: 'Download Whalias.dmg, drag it to Applications, and click Install. Open Anyway, or sudo xattr -dr com.apple.quarantine on the app, clears a blocked first launch.'
     },
     {
       title: 'Linux (planned)',

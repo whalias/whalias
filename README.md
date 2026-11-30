@@ -18,7 +18,11 @@ Open Whalias. The first launch asks for your password once, then the names work.
 
 1. Download `Whalias.dmg` from the [latest release](https://github.com/whalias/whalias/releases/latest).
 2. Open the disk image and drag Whalias to Applications.
-3. Open Whalias. If macOS blocks it, go to System Settings, Privacy & Security, and choose Open Anyway.
+3. Open Whalias. If macOS blocks it, go to System Settings, Privacy & Security, and choose Open Anyway. When that button is unavailable, run this on the copy in Applications, then open it from there:
+
+   ```bash
+   sudo xattr -dr com.apple.quarantine /Applications/Whalias.app
+   ```
 4. The first launch asks for your password once, then the names work.
 
 ## Uninstall

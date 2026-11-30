@@ -2,7 +2,7 @@
 
 Follow this from the current tree to a macOS release other people can install. The product shape is [host-app.md](host-app.md) and [WHALIAS-DESIGN.md](../WHALIAS-DESIGN.md) section 14. Every item was checked against the code on 30 November 2026.
 
-Signing is out of this list. No Apple Developer Program, no Developer ID, no notarization, no Mac App Store. Those cost $99 a year and can wait. The release is an unsigned DMG on a GitHub release, and a Homebrew cask. A person who downloads the DMG allows it from System Settings, Privacy & Security.
+Signing is out of this list. No Apple Developer Program, no Developer ID, no notarization, no Mac App Store. Those cost $99 a year and can wait. The release is an unsigned DMG on a GitHub release, and a Homebrew cask. A person who downloads the DMG allows it from System Settings, Privacy & Security, or runs `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` on the copy in Applications when that pane does not offer Open Anyway.
 
 The app in `app/macos/` and the helper in `host/macos/` are the release. The old `scripts/macos/` install is deleted.
 
@@ -97,7 +97,7 @@ Packaging and docs
 - [x] `.github/workflows/release.yml` runs on a `v*` tag. It runs `go test ./...`, `bootstrap_test.sh`, and `wgselect_test.sh`, and checks that `ReleaseImage.digest` is the Docker Hub digest for that tag. `release.sh` publishes the image, the disk image, and the Homebrew tap. The runner is `macos-26`.
 - [x] `ReleaseImage.digest` is the digest Docker Hub reports for `docker.io/whalias/whalias:0.1.0`. The disk image built from this tree pulls that digest.
 - [x] `Info.plist` is `0.1.0`, build `1`. The published controller image prints `0.1.0`. `CHANGELOG.md` is `0.1.0 - 2026-11-30`. The git tag `v0.1.0` waits until the release commit.
-- [ ] GitHub release with the unsigned DMG. Release notes say the app is unsigned and point at System Settings, Privacy & Security. `whalias/whalias` has no releases yet.
+- [ ] GitHub release with the unsigned DMG. Release notes say the app is unsigned, point at System Settings, Privacy & Security, and include `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` for when Open Anyway is unavailable. `whalias/whalias` has no releases yet.
 - [ ] Homebrew cask `whalias/tap/whalias` that installs the app and whose uninstall runs the cleanup above. It does not depend on `wireguard-go` or `wireguard-tools`. The `whalias/homebrew-tap` repository exists and is empty.
 
 ## 6. Website and docs
