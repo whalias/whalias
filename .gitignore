@@ -17,3 +17,6 @@
 # Local secrets. Public license texts under host/macos/licenses stay tracked.
 .env
 .env.*
+
+# Wrangler local state. wrangler.toml stays tracked.
+.wrangler/

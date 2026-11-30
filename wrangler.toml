@@ -1,0 +1,7 @@
+# The live site is the existing Worker "damp-bonus-2419", which already
+# has https://whalias.dev attached. It is not a Pages project.
+name = "damp-bonus-2419"
+compatibility_date = "2026-11-30"
+
+[assets]
+directory = "./site"

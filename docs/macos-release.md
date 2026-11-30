@@ -102,7 +102,7 @@ Packaging and docs
 
 ## 6. Website and docs
 
-- [ ] Publish `site/` at https://whalias.dev. `deploy-site.yml` deploys `site/` to the Cloudflare Pages project `damp-bonus-2419` on a push to `main` that touches `site/` or the workflow. The Cloudflare token and account id are already GitHub secrets. The workflow and `site/` are not on `main` yet, so nothing has been uploaded. Do not push until the release is ready.
+- [ ] Publish `site/` at https://whalias.dev. `deploy-site.yml` runs `wrangler deploy`, which uploads `site/` as static assets on the existing Worker `damp-bonus-2419`. That Worker already has the custom domain. It is not a Pages project, so `pages deploy` cannot see it. The Cloudflare token needs Account → Workers Scripts → Edit.
 - [ ] Replace "Homebrew (coming soon)" in `site/install.html` and the README caution once the cask is in the tap. The Docker Hub sentences on the site match this release.
 - [x] `README.md` says dragging the app to the Trash leaves cleanup to the helper's next start. The Homebrew caution stays until the cask works.
 - [x] `docs/host-app.md` describes the shipped app. It no longer says nothing is implemented, and it does not offer start, stop, or restart for the person's containers.

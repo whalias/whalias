@@ -1,6 +1,7 @@
-# Publishes site/ to the Cloudflare Pages project "damp-bonus-2419".
-# The project must already exist as a Direct Upload project, with production branch main.
+# Publishes site/ as static assets on the existing Worker "damp-bonus-2419".
+# That Worker already serves https://whalias.dev. It is not a Pages project.
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# The token needs Account → Workers Scripts → Edit, plus User → Memberships → Read.
 name: Deploy site
 
 on:
@@ -21,10 +22,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Deploy to Cloudflare Pages
+      - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site --project-name=damp-bonus-2419
+          command: deploy
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
