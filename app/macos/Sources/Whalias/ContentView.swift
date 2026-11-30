@@ -56,7 +56,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.05))
         }
-        if !model.booting, !model.status.isEmpty {
+        if !model.booting, !model.status.isEmpty, !isBuildLog(model.status) {
             Text(model.status)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,9 +113,6 @@ struct ContentView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .controlSize(.large)
-            Text("You can close this window, and Whalias stays in the menu bar.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -206,7 +203,7 @@ private struct SetupView: View {
                         Text("Whalias is not installed yet")
                             .font(.title2)
                             .foregroundStyle(.primary)
-                        Text("One administrator password covers the helper, the controller, the public certificate, and the whalias command. The window stays yours.")
+                        Text("Setup asks for your administrator password. macOS then asks again to trust the Whalias certificate.")
                             .font(.body)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

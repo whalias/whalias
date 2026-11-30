@@ -912,7 +912,7 @@ the host app installs the file into the stores below.
 
 | Store | How |
 | --- | --- |
-| macOS | First launch runs `security add-trusted-cert` for the public certificate only, behind the same administrator prompt as the rest of setup. The private key stays in the controller volume. The window can remove that certificate and its trust setting. The development scripts do not touch the keychain |
+| macOS | First launch runs `security add-trusted-cert` for the public certificate only. The command stays root, so it can write the System keychain, and it runs in the logged-in user's session, so macOS can show its trust prompt. The setup shell itself cannot show that prompt. The private key stays in the controller volume. The window can remove that certificate and its trust setting. The development scripts do not touch the keychain |
 | Windows | Not decided. Earlier guess, left as written: `Import-Certificate -CertStoreLocation Cert:\LocalMachine\Root` |
 | Linux system store | `/usr/local/share/ca-certificates/whalias.crt` plus `update-ca-certificates` (Debian family), or `trust anchor` (Fedora family) |
 | Linux browsers | `certutil` (from `libnss3-tools`) into the NSS databases Chrome and Firefox use |
@@ -970,7 +970,7 @@ On macOS, the first launch:
 8. Installs `/usr/local/bin/whalias`.
 9. Shows the window ready: Docker, the controller, the tunnel, and the names.
 
-It asks for the admin password once. A later launch repairs a missing piece and does not repeat the
+It asks for the admin password, and macOS asks again when the public CA is trusted. A later launch repairs a missing piece and does not repeat the
 setup. It does not install a Docker Desktop extension.
 
 On Linux, the host app creates both networks, starts the controller, trusts the CA, and
@@ -1369,7 +1369,7 @@ Decided on 25 November 2026. The plan is [docs/host-app.md](docs/host-app.md). I
 not started.
 
 The app is the macOS install. A DMG from a GitHub release, or a Homebrew cask, is how it arrives.
-There is no setup script. The first launch asks for an administrator password once and installs the
+There is no setup script. The first launch asks for an administrator password and installs the
 helper, the login item, the controller, the public CA in the System keychain, and
 `/usr/local/bin/whalias`. The image defaults to `docker.io/whalias/whalias` at the digest that
 release names. A setting builds the controller from a cloned repository instead. The app uses the

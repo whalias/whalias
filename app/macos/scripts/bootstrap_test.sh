@@ -174,7 +174,7 @@ fake_security() {
 	fi
 	return 0
 }
-eval "$(extract forget_cert_file | /usr/bin/sed 's#/usr/bin/security#fake_security#g')"
+eval "$(extract run_trust_settings forget_cert_file | /usr/bin/sed 's#/usr/bin/security#fake_security#g')"
 : >"$SECURITY_LOG"
 forget_cert_file "$T/forged.pem"
 forget_cert_file "$T/extra.pem"

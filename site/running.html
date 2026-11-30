@@ -417,7 +417,7 @@
           <strong>Status.</strong> The pill at the top reads <code>All set</code> when everything is working. Otherwise it names the problem, such as <code>Docker is not running</code> or <code>Tunnel is down</code>. Click it to see the four parts Whalias checks (Docker, Controller, Tunnel, and Name lookups), each with a button to fix it when there's something to fix.
         </li>
         <li>
-          <strong>Names.</strong> Every <code>.wha.internal</code> name for your containers. Names that serve a website are links; click one to open it in your browser. Names for services like PostgreSQL or Redis are plain text. The copy button next to each name copies it to the clipboard.
+          <strong>Names.</strong> Every <code>.wha.internal</code> name for your containers, grouped by Compose project. A container that is not part of a project gets its own card. Names that serve a website are links; click one to open it in your browser. Names for services like PostgreSQL or Redis are plain text. The copy button next to each name copies it to the clipboard.
         </li>
         <li>
           <strong>Controller menu.</strong> <strong>Start</strong>, <strong>Stop</strong>, <strong>Restart</strong>, and <strong>Recreate</strong> the Whalias container. None of them ask for a password.
@@ -443,7 +443,7 @@
 
       <h3 id="settings-general">General</h3>
       <ul>
-        <li><strong>Image:</strong> where the Whalias container image comes from. Leave it on <strong>Docker Hub</strong>. <strong>A folder on this Mac</strong> builds the image from a copy of the Whalias source code, for people working on Whalias itself, and adds <strong>Rebuild</strong> to the Controller menu.</li>
+        <li><strong>Image:</strong> where the Whalias container image comes from. <strong>Docker Hub</strong> is recommended for regular use and downloads <code>docker.io/whalias/whalias</code>. <strong>A folder on this Mac</strong> is for development of a Whalias image built on this Mac, and is not normally needed. Choosing a folder adds <strong>Rebuild</strong> to the Controller menu.</li>
         <li><strong>Hosts-file fallback:</strong> off by default. Turn it on if a VPN or your browser's secure DNS setting stops <code>.wha.internal</code> names from resolving. Whalias asks for your password, then writes your current names into <code>/etc/hosts</code>. That list doesn't update by itself, so turn the setting off and on again after you add containers.</li>
         <li><strong>Start Whalias when you log in:</strong> on by default. This only affects the window and menu bar icon. Your names work either way.</li>
         <li><strong>Show menu bar icon as full color:</strong> uses the colored whale in the menu bar.</li>

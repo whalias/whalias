@@ -302,7 +302,7 @@
             <span>Installation</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           </div>
-          <p>Download the app for Apple Silicon Macs and finish setup with one password prompt.</p>
+          <p>Download the app for Apple Silicon Macs. Setup asks for your password, then macOS asks you to trust the Whalias certificate.</p>
         </a>
         <a class="doc-quick-card" href="./running.html">
           <div class="doc-quick-card-head">
@@ -507,10 +507,10 @@ psql -h db.myproject.wha.internal -p 5432 -U postgres</code></pre>
 
       <h3 id="admin-password">Why setup asks for your password</h3>
       <p>
-        The Whalias app runs as you. Setup asks for your administrator password once so it can:
+        The Whalias app runs as you. Setup asks for your administrator password so it can:
       </p>
       <ul>
-        <li>Add the Whalias CA to the System keychain.</li>
+        <li>Add the Whalias CA to the System keychain. macOS asks for your password again for this step, in its own certificate prompt.</li>
         <li>Tell your Mac where to look up <code>.wha.internal</code> names.</li>
         <li>Install the background helper that connects your Mac to your containers, so names keep working when the app is closed.</li>
         <li>Install the <code>whalias</code> command.</li>

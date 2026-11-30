@@ -12,7 +12,7 @@ You need macOS, and Docker Desktop or OrbStack running.
 brew install --cask whalias/tap/whalias
 ```
 
-Open Whalias. The first launch asks for your password once, then the names work.
+Open Whalias. The first launch asks for your password, and macOS then asks again to trust the Whalias certificate. After that, the names work.
 
 ## GitHub release
 
@@ -23,7 +23,7 @@ Open Whalias. The first launch asks for your password once, then the names work.
    ```bash
    sudo xattr -dr com.apple.quarantine /Applications/Whalias.app
    ```
-4. The first launch asks for your password once, then the names work.
+4. The first launch asks for your password, and macOS then asks again to trust the Whalias certificate. After that, the names work.
 
 ## Uninstall
 

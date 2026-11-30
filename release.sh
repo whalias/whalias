@@ -192,9 +192,10 @@ new = """## Homebrew
 brew install --cask whalias/tap/whalias
 ```
 """
-if old not in text:
+if old in text:
+    readme.write_text(text.replace(old, new, 1))
+elif new not in text:
     raise SystemExit("README.md no longer has the Homebrew caution this script replaces")
-readme.write_text(text.replace(old, new, 1))
 
 page = install.read_text()
 start = page.find('<h2 id="install-homebrew">')
@@ -227,9 +228,10 @@ new = """      title: 'Homebrew',
       href: './install.html#install-homebrew',
       keywords: 'homebrew brew cask tap install',
       desc: 'Install Whalias with brew install --cask whalias/tap/whalias.'"""
-if old not in js:
+if old in js:
+    site_js.write_text(js.replace(old, new, 1))
+elif new not in js:
     raise SystemExit("site.js no longer has the Homebrew search entry this script replaces")
-site_js.write_text(js.replace(old, new, 1))
 PY
 
 /usr/bin/git add -- "$plist" "$paths" "$cask" "$changelog" "$readme" "$install_html" "$site_js"

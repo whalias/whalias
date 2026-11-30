@@ -104,6 +104,7 @@ final class AppModel {
         }
         repairTried = true
         await runPrivileged("bootstrap", success: "Whalias is installed.")
+        status = ""
         loadedConfig = false
         await refresh()
     }
@@ -360,11 +361,11 @@ final class AppModel {
             busy = true
             error = ""
             let command = shell
-            let output = try await Task.detached(priority: .userInitiated) {
+            _ = try await Task.detached(priority: .userInitiated) {
                 try Privileged.run(command)
             }.value
             busy = false
-            status = output.isEmpty ? success : output
+            status = success
         } catch {
             busy = false
             self.error = error.localizedDescription

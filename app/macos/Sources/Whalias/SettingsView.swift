@@ -131,7 +131,7 @@ struct ImageSourceChoices: View {
                         .foregroundStyle(hubMark)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Docker Hub")
-                        Text(hubAvailable ? "Downloads docker.io/whalias/whalias." : "Not available in this build yet.")
+                        Text(hubAvailable ? "Recommended for regular use. Downloads docker.io/whalias/whalias." : "Not available in this build yet.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -157,7 +157,12 @@ struct ImageSourceChoices: View {
                         Text("A folder on this Mac")
                     }
                     .buttonStyle(.plain)
-                    folderLine
+                    Text("For development of a Whalias image built on this Mac. Not normally needed.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    if !model.localDir.isEmpty {
+                        folderLine
+                    }
                     Button("Choose…") { chooseWhaliasFolder(model) }
                 }
             }

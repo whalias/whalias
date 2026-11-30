@@ -670,8 +670,29 @@ install_ca() {
 	/usr/bin/install -S -o root -g wheel -m 644 "$pem" "$CA_PEM" || return 1
 	/usr/bin/cmp -s "$pem" "$CA_PEM" || return 1
 	/bin/rm -f "$pem"
-	/usr/bin/security add-trusted-cert -d -r trustRoot -k "$SYSKEYCHAIN" "$CA_PEM" || return 1
+	# The administrator shell cannot show a window. macOS refuses the trust
+	# change from there: "no user interaction was possible." The logged-in
+	# user's session can show the certificate prompt.
+	if ! run_trust_settings add-trusted-cert -d -r trustRoot -k "$SYSKEYCHAIN" "$CA_PEM"; then
+		printf '%s\n' "macOS did not trust the public CA. Approve the certificate prompt, then try again." >&2
+		return 1
+	fi
 	/bin/rm -f "$CA_UNTRUSTED"
+}
+
+# Trust-settings changes need a GUI session, and the System keychain is only
+# writable by root. Stay root, and enter the logged-in user's session so macOS
+# can show the certificate prompt. Dropping to that user makes
+# SecCertificateAddToKeychain fail with a write permissions error. With no
+# logged-in user recorded, call security directly so tests can record the
+# arguments.
+run_trust_settings() {
+	uid=${TARGET_UID:-}
+	if [ -z "$uid" ]; then
+		/usr/bin/security "$@"
+		return
+	fi
+	/bin/launchctl asuser "$uid" /usr/bin/security "$@"
 }
 
 cert_sha256_hex() {
@@ -689,7 +710,7 @@ cert_sha256_hex() {
 forget_cert_file() {
 	single_pem_cert "$1" || return 0
 	cert_is_whalias "$1" || return 0
-	/usr/bin/security remove-trusted-cert -d "$1" >/dev/null 2>&1 || true
+	run_trust_settings remove-trusted-cert -d "$1" >/dev/null 2>&1 || true
 	hex=$(cert_sha256_hex "$1") || return 0
 	/usr/bin/security delete-certificate -Z "$hex" "$SYSKEYCHAIN" >/dev/null 2>&1 || true
 }
@@ -799,7 +820,7 @@ cmd_bootstrap() {
 	ensure_volume
 	ensure_container || die "The whalias controller was not started."
 	container_running || die "The whalias controller is not running."
-	install_ca || die "The controller has not written its public CA."
+	install_ca || die "The public CA was not trusted."
 	bootstrap_daemon
 	printf '%s\n' "Whalias is installed."
 }
@@ -970,7 +991,7 @@ trust-ca)
 	owned_dir "$ETC_DIR" /private/etc/whalias
 	docker_answers || die "Docker did not answer."
 	container_running || die "The whalias controller is not running."
-	install_ca || die "The controller has not written its public CA."
+	install_ca || die "The public CA was not trusted."
 	;;
 untrust-ca) untrust_ca ;;
 restart-tunnel) cmd_restart ;;

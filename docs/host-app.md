@@ -19,7 +19,7 @@ The Docker images are the part that stays outside the app. The default is Docker
 | `whalias` container | Docker, `--restart=always` | Yes |
 | `whalias` command | The logged-in user, when they run it | Yes |
 
-The window talks to Docker as the user who runs the engine. It uses that user's `docker` client and the current context. It does not look inside `/Applications/Docker.app` for a client. When the client is present and the engine is down, a later launch opens `/Applications/Docker.app`, or `/Applications/OrbStack.app` when the recorded socket path contains `orbstack`, if that application is installed. An action that installs a route, a resolver file, a launchd job, a System keychain trust, or the `whalias` command asks for an administrator password once. The window process does not stay root.
+The window talks to Docker as the user who runs the engine. It uses that user's `docker` client and the current context. It does not look inside `/Applications/Docker.app` for a client. When the client is present and the engine is down, a later launch opens `/Applications/Docker.app`, or `/Applications/OrbStack.app` when the recorded socket path contains `orbstack`, if that application is installed. An action that installs a route, a resolver file, a launchd job, or the `whalias` command asks for an administrator password once. Trusting the public CA is a second prompt, shown in the logged-in user's session, because the setup shell cannot display it. The window process does not stay root.
 
 ## How it gets onto a Mac
 
@@ -32,7 +32,7 @@ Opening the app the first time is the setup. There is no `whalias install` comma
 
 ## First launch
 
-The first window is the setup. One administrator prompt covers the host changes. After it finishes, names work without another install step.
+The first window is the setup. One administrator prompt covers the host changes, and macOS then asks again to trust the public CA. After both finish, names work without another install step.
 
 1. Find Docker with the user's `docker` client and the current context. If that client is missing, or the engine does not answer, the window says so and waits. It does not look inside Docker.app for a client. A later launch opens Docker.app or OrbStack.app to start an engine that is not running.
 2. Write `/etc/whalias/config.env`. The image source defaults to Docker Hub.

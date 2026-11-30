@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840">
+  <rect width="1280" height="840" fill="#f4f7f8"/>
+  <polygon fill="#0E4D64" points="490,376 700,376 700,340 790,400 700,460 700,424 490,424"/>
+  <text x="640" y="700" text-anchor="middle" fill="#0E4D64" font-family="Helvetica, sans-serif" font-size="32">Drag Whalias to Applications</text>
+</svg>

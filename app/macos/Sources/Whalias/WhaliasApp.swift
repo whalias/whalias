@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if geteuid() == 0 {
             let alert = NSAlert()
             alert.messageText = "Open Whalias as the logged-in user."
-            alert.informativeText = "Setup asks for an administrator password once. The window does not stay root."
+            alert.informativeText = "Setup asks for an administrator password. macOS then asks again to trust the Whalias certificate. The window does not stay root."
             alert.runModal()
             MainActor.assumeIsolated {
                 WhaliasExit.allow = true

@@ -943,7 +943,7 @@
               <li>Needs macOS 26 or later on Apple Silicon. Linux and Windows are planned.</li>
               <li>Handles TCP on every port. UDP services, including HTTP/3, aren't supported yet.</li>
               <li>Firefox, Node.js, and Python keep their own certificate lists, so each needs <a href="./install.html#ca-trust">one extra setting</a> to trust Whalias.</li>
-              <li>Setup asks for your administrator password once.</li>
+              <li>Setup asks for your administrator password, and macOS then asks again to trust the Whalias certificate.</li>
               <li>Releases aren't notarized by Apple yet, so macOS asks you to <a href="./install.html#install-dmg">approve the first launch</a>.</li>
               <li><code>.wha.internal</code> names are for your Mac. Containers reach each other by their usual Docker names.</li>
               <li>Plain <code>docker run</code> containers need a network you create. Compose creates one for you.</li>
