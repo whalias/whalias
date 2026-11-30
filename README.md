@@ -8,9 +8,6 @@ You need macOS, and Docker Desktop or OrbStack running.
 
 ## Homebrew
 
-> [!CAUTION]
-> **This is not set up yet and will not work.**
-
 ```bash
 brew install --cask whalias/tap/whalias
 ```

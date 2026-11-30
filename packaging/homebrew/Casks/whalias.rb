@@ -3,7 +3,7 @@ cask "whalias" do
   # Fill this from `shasum -a 256` of the release disk image before copying
   # this cask to github.com/whalias/homebrew-tap. The URL does not exist until
   # the v0.1.0 GitHub release is published.
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "6810cc3e4c28fc8ff9a884f24294192e6dd6c119853534e3488d8a0c2ebfe356"
 
   url "https://github.com/whalias/whalias/releases/download/v#{version}/Whalias-#{version}-arm64.dmg"
   name "Whalias"

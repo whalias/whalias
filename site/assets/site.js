@@ -1115,11 +1115,11 @@
       desc: 'Windows support is planned for a future release.'
     },
     {
-      title: 'Homebrew (coming soon)',
+      title: 'Homebrew',
       page: 'Install',
       href: './install.html#install-homebrew',
-      keywords: 'homebrew brew cask tap coming soon',
-      desc: 'A Homebrew cask is on the way. Install Whalias.dmg from GitHub Releases for now.'
+      keywords: 'homebrew brew cask tap install',
+      desc: 'Install Whalias with brew install --cask whalias/tap/whalias.'
     },
     {
       title: 'What setup adds',
