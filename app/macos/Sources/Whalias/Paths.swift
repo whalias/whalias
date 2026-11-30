@@ -1,8 +1,8 @@
 import Foundation
 
-/// The Docker Hub image this app pulls. Tag 0.1.1, published for linux/arm64.
+/// The Docker Hub image this app pulls. Tag 0.1.2, published for linux/arm64.
 enum ReleaseImage {
-    static let digest = "sha256:aaf63869b26fab62055c0e8009e31fce7eff6b721c542d097b7694a884b11225"
+    static let digest = "sha256:b43e254cdbee9bbe0c1b0b018d85b87b8a9f8a930b9898dc3f1e994fdc18f452"
     static let reference = "docker.io/whalias/whalias@\(digest)"
 
     static var isPlaceholder: Bool {
