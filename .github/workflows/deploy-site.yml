@@ -1,4 +1,4 @@
-# Publishes site/ to the Cloudflare Pages project "whalias".
+# Publishes site/ to the Cloudflare Pages project "damp-bonus-2419".
 # The project must already exist as a Direct Upload project, with production branch main.
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
 name: Deploy site
@@ -26,5 +26,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site --project-name=whalias
+          command: pages deploy site --project-name=damp-bonus-2419
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
