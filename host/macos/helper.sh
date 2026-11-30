@@ -227,6 +227,8 @@ valid_cid() {
 
 # Reads `route -n get` output. Prints the interface only when the matched route is
 # the stable subnet itself on a utun, so a default route's interface is never named.
+# Callers ask for 10.254.253.0/24. A lookup of 10.254.253.1 returns a cloned host
+# route with no mask once that address has been used.
 parse_route_iface() {
 	/usr/bin/awk '
 		$1 == "destination:" { dest = $2 }
@@ -239,7 +241,7 @@ parse_route_iface() {
 }
 
 iface_from_route() {
-	/sbin/route -n get 10.254.253.1 2>/dev/null | parse_route_iface || true
+	/sbin/route -n get -net 10.254.253.0/24 2>/dev/null | parse_route_iface || true
 }
 
 # Reads `ifconfig <utun>` output. Succeeds when the Mac tunnel address is on it.

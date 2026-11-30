@@ -715,6 +715,26 @@ printf '%s\n' '--- labelled uninstall'
 )
 group $? "labelled uninstall"
 
+printf '%s\n' '--- stable route lookup'
+(
+	eval "$(extract "$HELPER" parse_route_iface)"
+	f=0
+	net=$(printf '%s\n' 'destination: 10.254.253.0' 'mask: 255.255.255.0' 'interface: utun8' | parse_route_iface)
+	host=$(printf '%s\n' 'destination: 10.254.253.1' 'interface: utun8' 'flags: <UP,HOST,DONE,WASCLONED,IFSCOPE,IFREF>' | parse_route_iface || true)
+	def=$(printf '%s\n' 'destination: default' 'mask: default' 'interface: utun3' | parse_route_iface || true)
+	if [ "$net" = utun8 ]; then printf 'ok   network route names its utun\n'; else printf 'FAIL network route [%s]\n' "$net"; f=1; fi
+	if [ -z "$host" ]; then printf 'ok   cloned host route is not the subnet\n'; else printf 'FAIL cloned host route [%s]\n' "$host"; f=1; fi
+	if [ -z "$def" ]; then printf 'ok   default route is not the subnet\n'; else printf 'FAIL default route [%s]\n' "$def"; f=1; fi
+	if /usr/bin/grep -Fq 'route -n get -net 10.254.253.0/24' "$HELPER"; then
+		printf 'ok   lookup asks for the network route\n'
+	else
+		printf 'FAIL lookup does not ask for the network route\n'
+		f=1
+	fi
+	exit "$f"
+)
+group $? "stable route lookup"
+
 /bin/rm -rf "$tmp"
 if [ "$nfail" -ne 0 ]; then
 	printf '%s\n' "FAILED $nfail"

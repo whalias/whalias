@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://whalias.dev/</loc></url>
+  <url><loc>https://whalias.dev/docs.html</loc></url>
+  <url><loc>https://whalias.dev/install.html</loc></url>
+  <url><loc>https://whalias.dev/running.html</loc></url>
+  <url><loc>https://whalias.dev/containers.html</loc></url>
+  <url><loc>https://whalias.dev/index.md</loc></url>
+  <url><loc>https://whalias.dev/docs.md</loc></url>
+  <url><loc>https://whalias.dev/install.md</loc></url>
+  <url><loc>https://whalias.dev/running.md</loc></url>
+  <url><loc>https://whalias.dev/containers.md</loc></url>
+  <url><loc>https://whalias.dev/llms.txt</loc></url>
+  <url><loc>https://whalias.dev/llms-full.txt</loc></url>
+</urlset>

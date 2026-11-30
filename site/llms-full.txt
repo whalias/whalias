@@ -1,0 +1,652 @@
+# Whalias documentation
+
+This file is the homepage and the four documentation pages, in the order a reader would follow them. The short map is https://whalias.dev/llms.txt. Linux and Windows are planned and have no installer. Hidden HTML template blocks on the website are not the current product.
+
+# Whalias
+
+Whalias gives each Docker container a `.wha.internal` name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once, without `-p` mappings or a proxy to configure.
+
+It is available for macOS 26 or later on Apple Silicon, with Docker Desktop or OrbStack. The license is Apache-2.0. Linux and Windows are planned.
+
+- Download: [latest GitHub release](https://github.com/whalias/whalias/releases/latest)
+- Docs: [Overview](docs.md), [Installation](install.md), [Running Whalias](running.md), [Configuring containers](containers.md)
+- Plain-text summary: [llms.txt](llms.txt)
+
+## How it works
+
+Start containers the way you already do. Whalias gives each one a name and its own address on your Mac, so browsers, terminals, and database clients reach it directly.
+
+A Compose project with no `ports:` section still gets names. For a project called `bookstore` and a service called `web`, the name is `web.bookstore.wha.internal`. A second project can use port 3000 at the same time, at its own name.
+
+Open a web app by name, over trusted HTTPS:
+
+1. Open `https://web.bookstore.wha.internal`. There is no `localhost:3000` to remember.
+2. Whalias presents a certificate your Mac already trusts.
+3. The request reaches the app on port 3000. Whalias finds ports 80, 8080, 5000, and 8000 the same way. Other ports need one label.
+4. WebSockets, hot reload, and HTTP/2 work. `web.analytics.wha.internal` can run beside it on its own port 3000.
+
+A dev server on another port, such as Vite on 5173, needs a label and must listen on `0.0.0.0`:
+
+```yaml
+services:
+  frontend:
+    image: node:22-alpine
+    command: npx vite --host 0.0.0.0 --port 5173
+    labels:
+      dev.whalias.http-port: "5173"
+```
+
+Databases and other TCP services are reached by name on their usual port, with no HTTPS link. A container that serves its own certificate on port 443 keeps that certificate. gRPC can use the labels `dev.whalias.http-port` and `dev.whalias.upstream: "h2c"`. Details are in [Configuring containers](containers.md).
+
+## How it compares
+
+OrbStack is a Docker and Linux runtime for macOS with built-in `.orb.local` names. Those names are part of the OrbStack engine. Whalias is open source and runs on Docker Desktop or OrbStack. If you already use OrbStack, its built-in names may be all you need.
+
+Reverse proxies such as Caddy, Traefik, and nginx-proxy route HTTP by hostname. They usually listen on ports 80 and 443 on the Mac, and each project needs labels or a shared network. Databases still need their own host ports.
+
+mkcert, localias, and dnsmasq are for certificates, names, and DNS that you set up by hand. Everything shares `127.0.0.1`, so two projects cannot both use port 5432.
+
+docker-mac-net-connect lets macOS reach Docker networks by IP address. The address can change when a container is recreated. Names and HTTPS are separate.
+
+The longer comparison is in [Overview](docs.md).
+
+## Good to know before you install
+
+- Needs macOS 26 or later on Apple Silicon. Linux and Windows are planned.
+- Handles TCP on every port. UDP services, including HTTP/3, are not supported yet.
+- Firefox, Node.js, and Python keep their own certificate lists, so each needs [one extra setting](install.md).
+- Setup asks for your administrator password, and macOS then asks again to trust the Whalias certificate.
+- Releases are not notarized by Apple yet, so macOS may ask you to approve the first launch.
+- `.wha.internal` names are for your Mac. Containers reach each other by their usual Docker names.
+- Plain `docker run` containers need a network you create. Compose creates one for you.
+- Tested with Docker Desktop and OrbStack running on your Mac.
+
+## Why .wha.internal
+
+`.internal` was set aside by ICANN in 2024 for private networks, so no public website can use it. It works through normal DNS, so browsers, curl, and database clients understand it.
+
+`.localhost` is sent to `127.0.0.1` by browsers, so every container would share one address. `.local` belongs to Bonjour. `.dev` is a real public domain, and browsers force HTTPS for it.
+
+## After setup
+
+- Compose files and existing `docker run` commands can stay as they are. Ports you already publish keep working on localhost.
+- The certificate authority works for `.wha.internal` names only. A browser rejects it for any public site. Uninstall removes it.
+- Close the window or quit the app, and the names keep working. Choose Shutdown Whalias when you want them off.
+- Each container has its own address, and every TCP port it listens on is reachable. You do not need `-p` or `EXPOSE`.
+- Tear a project down and bring it back. The name and the address stay the same.
+- Whalias uses whichever engine `docker` points to. If you switch between Docker Desktop and OrbStack, use Repair in Settings.
+
+Install from the [disk image](https://github.com/whalias/whalias/releases/latest) or with Homebrew. The steps are in [Installation](install.md).
+
+
+# Overview
+
+Whalias gives each Docker container on your Mac a name like `web.myproject.wha.internal`. Open it in a browser over trusted HTTPS, or connect to any port it listens on. Two projects can both use port 3000 or 5432 at the same time, and you can leave out the `-p` mappings.
+
+Available today: macOS 26 or later on Apple Silicon. Linux and Windows are planned.
+
+- [Installation](install.md)
+- [Running Whalias](running.md)
+- [Configuring containers](containers.md)
+- [GitHub releases](https://github.com/whalias/whalias/releases)
+
+## Quick start
+
+With Whalias installed and Docker Desktop or OrbStack running, start a Compose project with no `ports:` section:
+
+```yaml
+services:
+  web:
+    image: nginx:alpine
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
+```
+
+Bring it up, then list the names and open one:
+
+```bash
+docker compose up -d
+whalias ls
+whalias open web.myproject.wha.internal
+psql -h db.myproject.wha.internal -p 5432 -U postgres
+```
+
+Each container has its own address on your Mac. The `.internal` domain is reserved for private networks, so these names stay on your machine.
+
+## How Whalias compares
+
+OrbStack is a fast Docker and Linux runtime for macOS, with built-in `.orb.local` names and HTTPS. It inspired Whalias. The names are part of the OrbStack engine, so you get them when containers run in OrbStack. OrbStack is free for personal use, needs a paid license for commercial use, and is closed source. Whalias is open source and runs on Docker Desktop or OrbStack. If you already use OrbStack, its built-in names may be all you need.
+
+Caddy, Traefik, and nginx-proxy send each web request to the right container by hostname. They listen on ports 80 and 443 on your Mac, and each project usually needs labels or a shared network in its compose.yaml. Databases and caches such as Postgres (5432) and Redis (6379) do not send a hostname, so each one still needs its own host port.
+
+mkcert, localias, and dnsmasq are small tools for local certificates, friendly names, and custom DNS. You set up each name and port by hand. Everything shares 127.0.0.1, so two projects cannot both use port 5432. mkcert's CA is trusted for every domain, so its key needs careful handling.
+
+docker-mac-net-connect lets macOS reach Docker's container networks directly. You connect by a Docker IP address, such as 172.18.0.3, which can change when a container is recreated. Names and HTTPS are up to you.
+
+Whalias is open source under Apache-2.0 and works with the Compose files you already have. It provides HTTPS and every TCP port for each container, and leaves ports 80 and 443 on your Mac free. Names and addresses stay the same when containers are recreated. The local CA only works for `.wha.internal`. It needs macOS 26 or later on Apple Silicon. Linux and Windows are planned. It is built for TCP, works with Docker Desktop and OrbStack, and asks for an administrator password during setup. Releases are not notarized, so you approve the first launch in System Settings, or remove the quarantine flag from the copy in Applications.
+
+## Why .wha.internal
+
+| Domain | How browsers and your Mac treat it |
+| --- | --- |
+| `.wha.internal` | Part of `.internal`, which ICANN set aside in 2024 for private networks. It works like any other domain in browsers, terminals, and database clients. |
+| `.localhost` | Browsers send every `*.localhost` name to 127.0.0.1, so projects share one address and their ports collide. |
+| `.local` | Used by Bonjour. Lookups can be slow and differ from one tool to the next. |
+| `.dev` and `.app` | Real public domains. Browsers force HTTPS, and a name you make up may belong to a real website. |
+
+## Security
+
+Browsers need a trusted certificate for HTTPS. Public authorities cannot issue certificates for a private name such as `.wha.internal`, so setup creates a certificate authority on your Mac and adds it to the System keychain. Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting. See [Installation](install.md).
+
+The CA certificate has a name constraint that limits it to `.wha.internal`. macOS and browsers reject any certificate from this CA for github.com, a bank, or any other site.
+
+Each Mac creates its own CA during setup. The private key is stored in the `whalias-data` Docker volume, and only the public certificate is copied to the Mac. Uninstall deletes the volume and the CA. Whalias is a development tool for your own Mac. It is not meant for servers or shared machines.
+
+The app runs as you. Setup asks for an administrator password so it can:
+
+- Add the Whalias CA to the System keychain. macOS asks again for this step, in its own certificate prompt.
+- Tell the Mac where to look up `.wha.internal` names.
+- Install the background helper, so names keep working when the app is closed.
+- Install the `whalias` command.
+
+Starting, stopping, and restarting Whalias do not need a password. Repair, the CA buttons, and the hosts-file setting ask again because they change system files.
+
+## What Whalias handles
+
+- Every TCP port. Web servers, databases, caches, SSH, and gRPC are reachable by name. You do not need `ports:` or `EXPOSE`.
+- TCP only. UDP services, including HTTP/3, are not supported yet.
+- Connections from your Mac. Containers keep reaching each other by their usual Compose names, such as `db`.
+- Ports you already publish with `-p` or `ports:` keep working.
+- Compose projects work as they are. For `docker run`, put the container on a network you created. See [Configuring containers](containers.md).
+- Docker Desktop and OrbStack, through the current local Docker context. Colima and Rancher Desktop have not been tested. Remote contexts cannot be used.
+
+## Platform support
+
+| Platform | Status | Requirements | What you get |
+| --- | --- | --- | --- |
+| macOS | Available | macOS 26 or later on Apple Silicon, with Docker Desktop or OrbStack | The app, the menu bar icon, `.wha.internal` names with HTTPS, and the `whalias` command |
+| Linux | Planned | Not announced | No installer yet |
+| Windows | Planned | Not announced | No installer yet |
+
+
+# Installation
+
+On a Mac, the Whalias app is the installer. Open it, click Install, enter your password, approve the certificate prompt, and your containers have names.
+
+Linux and Windows are planned. There is no installer for them yet.
+
+## Requirements
+
+- macOS 26 or later
+- Apple Silicon (M1 or newer)
+- Docker Desktop or OrbStack, running on your Mac. Whalias uses whichever one the current `docker` context points to. Colima and Rancher Desktop have not been tested.
+- Nothing else. Everything Whalias needs comes with the app.
+
+## Install from GitHub Releases
+
+Download `Whalias.dmg` from the [latest release](https://github.com/whalias/whalias/releases/latest).
+
+1. Open the disk image and drag Whalias to Applications. Open it from there, not from the disk image.
+2. Releases are not notarized, so macOS may block the first launch. If it does, go to System Settings, Privacy & Security, and click Open Anyway. When that button is unavailable, run this on the copy in Applications, then open it from there:
+
+```bash
+sudo xattr -dr com.apple.quarantine /Applications/Whalias.app
+```
+
+3. Make sure Docker Desktop or OrbStack is running, then click Install. Leave Docker Hub selected. That is the one for regular use. A folder on this Mac is for developing a Whalias image built on this Mac, and is not normally needed. macOS asks for your administrator password, and then asks again to trust the Whalias certificate.
+
+Open Whalias from Finder or Launchpad. If it is started with `sudo`, it shows a message and quits. Setup asks for the password it needs on its own.
+
+## Homebrew
+
+Homebrew puts Whalias in Applications. Open it and click Install, the same as the steps above.
+
+```bash
+brew install --cask whalias/tap/whalias
+```
+
+## What setup adds
+
+Uninstall removes all of this.
+
+| What | Where | What it is for |
+| --- | --- | --- |
+| Whalias certificate | The System keychain, named Whalias. A copy is at `/etc/whalias/ca.pem`. | Lets the browser trust HTTPS on `.wha.internal` names. It works for those names only. |
+| Name lookups | `/etc/resolver/wha.internal` | Sends `.wha.internal` lookups to Whalias. Every other domain is looked up as usual. |
+| Background helper | Starts with the Mac. It appears as Whalias under Login Items. | Connects the Mac to the containers, so names work while the app is closed. |
+| `whalias` command | `/usr/local/bin/whalias` | `whalias ls`, `whalias open`, and `whalias uninstall`. |
+| Settings and logs | `/etc/whalias/`, `/var/lib/whalias/`, and `/var/log/whalias/` | Setup choices, the Docker engine Whalias uses, and the helper's logs. |
+| Container, network, and volume | The `whalias` container, the `whalias` network, and the `whalias-data` volume. | The service that names containers, issues their certificates, and forwards traffic. |
+
+On first launch, Whalias also adds itself to Start Whalias when you log in. You can turn that off in Settings. See [Running Whalias](running.md).
+
+## Trusting the Whalias certificate
+
+Setup adds the certificate to the System keychain and saves a copy at `/etc/whalias/ca.pem`. Safari, Chrome, and other Chromium browsers such as Edge, Brave, and Arc trust `.wha.internal` right away. Programs written in Go also read the keychain.
+
+Firefox: open `about:config` and set `security.enterprise_roots.enabled` to `true`. You can also import `/etc/whalias/ca.pem` under Settings, Privacy & Security, View Certificates, Authorities.
+
+Node.js: set `NODE_EXTRA_CA_CERTS=/etc/whalias/ca.pem`. It adds the Whalias certificate to the ones Node already trusts, so it can live in a shell profile.
+
+Python and curl: `REQUESTS_CA_BUNDLE`, `SSL_CERT_FILE`, and `curl --cacert` replace the whole certificate list. Use them on single commands that talk to `.wha.internal`. Set globally, they break HTTPS to public sites.
+
+```bash
+export NODE_EXTRA_CA_CERTS=/etc/whalias/ca.pem
+curl --cacert /etc/whalias/ca.pem https://web.myproject.wha.internal/
+REQUESTS_CA_BUNDLE=/etc/whalias/ca.pem python3 client.py
+```
+
+## Uninstalling
+
+You can uninstall from the app or from the terminal. Both do the same cleanup.
+
+1. In the app: open Settings, Maintenance, click Uninstall, and confirm.
+2. In the terminal: run `whalias uninstall`. macOS asks for your password.
+
+When it finishes, drag Whalias from Applications to the Trash.
+
+Uninstall removes:
+
+- The background helper and its connection to your containers.
+- The Whalias container, network, and volume. The volume holds the certificate's private key. Containers you connected to the `whalias` network keep running.
+- The Whalias certificate in the System keychain.
+- The Whalias lines in `/etc/hosts`, if you turned on hosts-file fallback. The rest of the file stays as it was.
+- `/etc/resolver/wha.internal`, `/usr/local/bin/whalias`, `/etc/whalias/`, `/var/lib/whalias/`, and `/var/log/whalias/`.
+
+Your own containers, images, volumes, and Compose projects stay. The Whalias image stays in Docker. Remove it from Docker Desktop or OrbStack if you want the space back.
+
+If Docker is stopped, uninstall still cleans up the Mac, then says: `Docker did not answer. The whalias container, the whalias bridge, and the whalias-data volume were left.` Start Docker and run:
+
+```bash
+docker rm -f whalias
+docker network rm whalias
+docker volume rm whalias-data
+```
+
+If you move the app to the Trash first, Whalias keeps working until the background helper next starts, usually at the next restart. The helper then sees the app is gone and removes the pieces above, including itself. The Docker parts are removed only if Docker is running then.
+
+
+# Running Whalias
+
+The Whalias app shows your container names, tells you when something needs attention, and holds the settings. The `whalias` command gives you the same names in the terminal.
+
+Linux and Windows support, including the command, is planned. This page describes the Mac app.
+
+## Window and menu bar
+
+Names keep working with the window closed. The Whalias container in Docker and a small background helper on the Mac do the work.
+
+| When you | What happens | Names keep working? |
+| --- | --- | --- |
+| Close the window or quit (Cmd+W, Cmd+Q) | The window and Dock icon go away. Whalias stays in the menu bar. | Yes |
+| Log out or restart the Mac | Whalias starts again when Docker does. | Yes, once Docker is running |
+| Choose Shutdown Whalias | After you confirm, Whalias removes its container and quits. | No, until you open Whalias again |
+
+When you open Whalias, it starts Docker Desktop or OrbStack if needed, then starts its container and reconnects. That does not need your password. You are asked for one only when part of the setup needs repair.
+
+The status pill reads `All set` when everything is working. Otherwise it names the problem, such as `Docker is not running` or `Tunnel is down`. Click it to see Docker, Controller, Tunnel, and Name lookups.
+
+Names are every `.wha.internal` name, grouped by Compose project. A container that is not part of a project gets its own card. Names that serve a website are links. Names for services such as PostgreSQL or Redis are plain text. The copy button copies a name.
+
+The Controller menu can Start, Stop, Restart, and Recreate the Whalias container. None of those ask for a password.
+
+The menu bar has the current status, up to five container links, Open Whalias, Settings, and Shutdown Whalias.
+
+## Settings
+
+General:
+
+- Image: Docker Hub is recommended for regular use and downloads `docker.io/whalias/whalias`. A folder on this Mac is for development of a Whalias image built on this Mac, and is not normally needed. Choosing a folder adds Rebuild to the Controller menu.
+- Hosts-file fallback: off by default. Turn it on if a VPN or the browser's secure DNS stops `.wha.internal` names from resolving. Whalias asks for your password, then writes the current names into `/etc/hosts`. That list does not update by itself, so turn the setting off and on again after you add containers.
+- Start Whalias when you log in: on by default. This only affects the window and menu bar icon. Names work either way.
+- Show menu bar icon as full color: uses the colored whale.
+- Shutdown Whalias: removes the Whalias container and quits.
+
+Maintenance:
+
+- Repair puts back anything from setup that is missing or broken. It asks for your password.
+- Restart tunnel reconnects the Mac to the containers. Usually no password.
+- Trust CA and Remove CA trust add or remove the certificate. If you remove it, Repair leaves it out until you choose Trust CA again.
+- Technical details show which Docker engine Whalias is using and how the helper is doing.
+- Uninstall removes Whalias from the Mac and from Docker. See [Installation](install.md).
+
+## Command line
+
+Setup installs `whalias`. It has three commands.
+
+| Command | What it does |
+| --- | --- |
+| `whalias ls` | Lists container names, the container each belongs to, and its link if it has one. |
+| `whalias ls --json` | The same list as JSON. |
+| `whalias open <name>` | Opens the name's link in the browser. Use the full name, for example `whalias open web.myproject.wha.internal`. |
+| `whalias uninstall` | Removes Whalias after asking for your password. |
+
+If a Compose service is scaled to more than one container, the service name belongs to all of them, and `whalias open` stops with `<name> is listed more than once`. Use one container's own name, such as `myproject-web-2.wha.internal`.
+
+`ADDRESS` in `whalias ls` is the container's Whalias address, which stays the same when you recreate the container. `DNAT` is its current address inside Docker. A dash means there is no value, for example a database with no link.
+
+`whalias ls --json` uses `schemaVersion` 1. `names` is sorted by name and can be empty. `source` is `"compose"` for a `<service>.<project>` name and `"container"` for a name made from the container name. `dnat` is left out when the container is stopped or Whalias cannot reach it. `url` and `certificate` appear only for names with a link. `certificate` is `"whalias"` when Whalias provides the HTTPS certificate, or `"container"` when the container serves its own on port 443.
+
+```json
+{
+  "schemaVersion": 1,
+  "names": [
+    {
+      "name": "web.myproject.wha.internal",
+      "container": "myproject-web-1",
+      "source": "compose",
+      "running": true,
+      "address": "10.254.253.1",
+      "dnat": "172.18.0.3",
+      "url": "https://web.myproject.wha.internal",
+      "certificate": "whalias"
+    }
+  ]
+}
+```
+
+## Troubleshooting
+
+`Docker is not running` or `Docker was not found`: start Docker Desktop or OrbStack. If you have both, check `docker context show`. If you switch engines after installing, click Repair so Whalias moves to the new one.
+
+`Controller is missing` or `Controller is not running`: use the button next to Controller. Start brings the container back. Repair creates it again if it was removed.
+
+`Controller name is taken`: another container is already called `whalias`, and Whalias will not touch a container it did not create. Rename or remove that container, then click Repair.
+
+`Tunnel is down` or `Name lookups are missing`: click Restart tunnel. If the problem stays, click Repair.
+
+A new container has no link yet: Whalias looks for a website after the container starts. The link can take up to about 15 seconds. See the next two items if it still does not appear.
+
+The site does not load, or the name has no link: many dev servers, including Vite, Flask, Django, and Rails, listen only on 127.0.0.1 inside the container. Have the server listen on `0.0.0.0`, for example `vite --host 0.0.0.0`.
+
+A `docker run` container has no working name: a plain `docker run` uses Docker's default network, which Whalias does not use. Create a network and run the container on it: `docker network create devnet`, then `docker run --network devnet ...`. Compose creates a network for you.
+
+Names stop working on a VPN: some VPNs, such as Zscaler, GlobalProtect, and Cisco AnyConnect, and some browser secure DNS settings skip Whalias. Turn on Hosts-file fallback, and turn it off and on again after you add containers.
+
+Logs: `docker logs whalias` shows the container. The helper writes `/var/log/whalias/tunnel.log`.
+
+
+# Configuring containers
+
+Every name ends in `.wha.internal`. The `.internal` ending is set aside for private networks, so it cannot belong to a real website.
+
+## The names you get
+
+- Compose containers get `<service>.<project>.wha.internal`, for example `web.bookstore.wha.internal`, plus a name made from the container name, such as `bookstore-web-1.wha.internal`.
+- Other containers get a name made from the container name, such as `redis.wha.internal` for `docker run --name redis`.
+
+All of a container's names work at the same time, in the browser, in `whalias ls`, and on its HTTPS certificate.
+
+Names are made lowercase. Characters that cannot go in a web address, such as underscores and spaces, become hyphens. A dot in a name starts a new part of the address. Very long names are shortened.
+
+| Container or service name | Whalias name |
+| --- | --- |
+| `MyApp` | `myapp.wha.internal` |
+| `vite_app` | `vite-app.wha.internal` |
+| `__my__api__` | `my-api.wha.internal` |
+| `api.v2` | `api.v2.wha.internal` |
+
+The name `whalias` belongs to Whalias itself, so a container called `whalias` does not get a name.
+
+## Addresses that stay put
+
+Each container gets its own address from Whalias and keeps it. `docker compose down` and `up`, or recreating a container, gives Docker a new internal address, but the Whalias name and address stay the same. Open browser tabs, database connections, and `/etc/hosts` entries keep working.
+
+Whalias tells containers apart by project, service, and number for Compose, and by container name otherwise. Recreate `web` in `bookstore` and it gets its old address back. An address stays reserved after you remove its container. Once a container has been gone for 180 days, Whalias releases the address and its names stop resolving. A stopped container keeps its address. There are 254 addresses. When they are all taken, a new container gets the address of the container that has been gone the longest.
+
+With `docker compose up -d --scale web=2`, each copy gets its own name and address, such as `demo-web-1.wha.internal` and `demo-web-2.wha.internal`. The service name `web.demo.wha.internal` points at all of them. To open one copy with `whalias open`, use that copy's own name.
+
+## Docker networks
+
+Whalias reaches containers by joining the Docker networks they are on. It joins networks you or Compose create, shortly after they appear.
+
+Compose creates a network for each project, so Compose containers work as they are. A plain `docker run` puts the container on Docker's default network, which Whalias does not join. The container still shows up with a name, but nothing answers and it has no link.
+
+```bash
+docker network create devnet
+docker run -d --name web --network devnet nginx
+```
+
+| Network | Joined? | Notes |
+| --- | --- | --- |
+| Compose project networks | Yes | Created by `docker compose up`. |
+| Networks you create | Yes | Including `--internal` networks. Containers on those still cannot reach the internet. |
+| Docker's default network | No | Put `docker run` containers on a network you create. |
+| `host` and `none` | No | Whalias cannot reach containers that use these. |
+| IPv6-only networks, or networks using addresses Whalias needs | No | Rare. Create the network with a different address range if this happens. |
+
+To keep Whalias off a network, run `docker network disconnect <network> whalias`. Whalias stays off that network until the network is removed. `docker network connect <network> whalias` puts it back.
+
+Many dev servers listen only on 127.0.0.1, which cannot be reached from outside the container:
+
+- Vite: `vite --host 0.0.0.0`
+- Astro: `astro dev --host 0.0.0.0`
+- Next.js: `next dev -H 0.0.0.0`
+- Flask: `flask run --host=0.0.0.0`
+- Django: `python manage.py runserver 0.0.0.0:8000`
+- Rails: `rails s -b 0.0.0.0`
+
+Whalias works with anything that runs over TCP, on any port: websites, WebSockets, Postgres, MySQL, Redis, SSH, and gRPC. UDP is not supported yet.
+
+## HTTPS and ports
+
+Every port the container listens on is reachable at its name, with no setup. Whalias also gives the container an `https://` link when it finds a website. It checks open ports in this order:
+
+1. Port 443. If the container serves its own HTTPS, Whalias passes connections straight to it.
+2. Ports 80, 8080, 3000, 5000, and 8000. Whalias uses the first one that is open, adds HTTPS with its own certificate, and forwards requests to that port.
+
+If none of those are open, the container has no link, and its other ports still work. A database on port 5432 is a typical example. Apps that take a while to start get their link once they are listening, usually within about 15 seconds. You do not need `EXPOSE`.
+
+`http://<name>.wha.internal` goes to port 80 in the container and is not redirected to HTTPS.
+
+If the website uses another port, such as Vite's 5173, set a label. Whalias then forwards HTTPS to that port without checking the others, and shows the link once something is listening. The value has to be a plain port number. `"443"` means the container serves its own HTTPS.
+
+```yaml
+labels:
+  dev.whalias.http-port: "5173"
+```
+
+When Whalias provides HTTPS, the app serves plain HTTP. Whalias adds a certificate the Mac already trusts and forwards each request. HTTP/2 and WebSockets work. The app sees the original `Host` header, plus `X-Forwarded-Proto: https` and the usual `X-Forwarded-*` headers. `whalias ls --json` reports `"certificate": "whalias"`.
+
+When the container provides HTTPS, it listens on port 443 and no label points elsewhere. Whalias passes the encrypted connection through, so an nginx, Caddy, or Traefik setup inside the container keeps its own certificates. `whalias ls --json` reports `"certificate": "container"`.
+
+Firefox, Node.js, Python, and curl need one setting to trust Whalias. See [Installation](install.md).
+
+A container can use both. Serve your own domain with your own certificate on port 443, serve plain HTTP on another port such as 8080, and set `dev.whalias.http-port: "8080"`. The container's `.wha.internal` names get the Whalias certificate and go to port 8080. Any other name, such as `app.acme.test`, goes to port 443 and gets your certificate. Point that domain at the address from `whalias ls` with a line in `/etc/hosts`. The address stays the same when you recreate the container.
+
+## gRPC
+
+Development gRPC servers usually run without encryption and speak only HTTP/2. To reach one over trusted HTTPS, add two labels. Write `h2c` in lowercase. Other values are ignored.
+
+```yaml
+labels:
+  dev.whalias.http-port: "50051"
+  dev.whalias.upstream: "h2c"
+```
+
+gRPC status and error messages reach the client unchanged. If the server does not speak HTTP/2, requests fail with `502 Bad Gateway`. Remove the `upstream` label for ordinary web servers. You can also skip the labels and connect without TLS, for example `grpcurl -plaintext grpc.payments.wha.internal:50051 list`.
+
+## Recipes
+
+### docker run
+
+```bash
+docker network create devnet
+docker run -d --name hello-web --network devnet nginx:1.27-alpine
+whalias open hello-web.wha.internal
+```
+
+`https://hello-web.wha.internal` uses the Whalias certificate and is forwarded to port 80. `http://hello-web.wha.internal` is port 80 directly.
+
+### Compose project
+
+A web app, an API, Postgres, and Redis, with no `ports:` mappings. The project name here is `bookstore`.
+
+```yaml
+services:
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./web:/app
+    command: sh -c "npx serve -s . -l tcp://0.0.0.0:3000"
+    environment:
+      API_URL: http://api:8080
+
+  api:
+    image: golang:1.23-alpine
+    working_dir: /app
+    volumes:
+      - ./api:/app
+    command: go run ./cmd/server --addr 0.0.0.0:8080
+    environment:
+      DATABASE_URL: postgres://postgres:secret@db:5432/bookstore?sslmode=disable
+      REDIS_ADDR: redis:6379
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: bookstore
+
+  redis:
+    image: redis:7-alpine
+```
+
+From the Mac:
+
+```bash
+whalias open web.bookstore.wha.internal
+curl https://api.bookstore.wha.internal/healthz
+psql "postgres://postgres:secret@db.bookstore.wha.internal:5432/bookstore"
+redis-cli -h redis.bookstore.wha.internal -p 6379 ping
+```
+
+### Vite and Astro
+
+Vite uses port 5173 and Astro uses 4321. The `https://` link has no port number, and hot reload keeps working. Vite answers `403 Blocked request` to names it does not know, so allow `.wha.internal`.
+
+```yaml
+services:
+  vite-ui:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./ui:/app
+    command: npx vite --host 0.0.0.0 --port 5173
+    labels:
+      dev.whalias.http-port: "5173"
+
+  astro-docs:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./docs:/app
+    command: npx astro dev --host 0.0.0.0 --port 4321
+    labels:
+      dev.whalias.http-port: "4321"
+```
+
+```js
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    allowedHosts: ['.wha.internal'],
+  },
+});
+```
+
+```js
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  vite: {
+    server: {
+      allowedHosts: ['.wha.internal'],
+    },
+  },
+});
+```
+
+### gRPC
+
+```yaml
+services:
+  grpc:
+    image: golang:1.23-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: go run ./cmd/payments-grpc --listen 0.0.0.0:50051
+    labels:
+      dev.whalias.http-port: "50051"
+      dev.whalias.upstream: "h2c"
+```
+
+```bash
+grpcurl grpc.payments.wha.internal:443 list
+grpcurl -plaintext grpc.payments.wha.internal:50051 list
+```
+
+### nginx with your own certificate
+
+`proxy` serves HTTPS with its own certificate, and Whalias passes connections through. `edge` serves your own domain on port 443 and plain HTTP on 8080, so its `.wha.internal` name gets the Whalias certificate. The project name here is `gateway`.
+
+```yaml
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./certs:/certs:ro
+      - ./nginx-tls.conf:/etc/nginx/conf.d/default.conf:ro
+
+  edge:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./certs:/certs:ro
+      - ./nginx-hybrid.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      dev.whalias.http-port: "8080"
+```
+
+`nginx-tls.conf` for `proxy` listens only on 443, so Whalias passes HTTPS through:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name proxy.gateway.wha.internal;
+    ssl_certificate     /certs/tls.crt;
+    ssl_certificate_key /certs/tls.key;
+    location / { return 200 "served directly by container TLS\n"; }
+}
+```
+
+`nginx-hybrid.conf` for `edge`:
+
+```nginx
+server {
+    listen 8080;
+    location / { return 200 "served through Whalias on 8080\n"; }
+}
+server {
+    listen 443 ssl;
+    server_name app.acme.test;
+    ssl_certificate     /certs/app.acme.test.pem;
+    ssl_certificate_key /certs/app.acme.test-key.pem;
+    location / { return 200 "served by the container's own :443 TLS\n"; }
+}
+```
+
+Find the `edge` container's address with `whalias ls` and add the domain to `/etc/hosts`:
+
+```text
+10.254.253.4  app.acme.test
+```
+
+`https://edge.gateway.wha.internal` uses the Whalias certificate and reaches port 8080. `https://app.acme.test` reaches nginx on port 443 with your certificate.

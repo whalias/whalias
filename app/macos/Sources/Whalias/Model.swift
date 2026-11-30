@@ -504,7 +504,10 @@ final class AppModel {
 
 func describeTunnel() -> String {
     let job = runCommand("/bin/launchctl", ["print", "system/dev.whalias.tunnel"])
-    let route = runCommand("/sbin/route", ["-n", "get", "10.254.253.1"])
+    // Ask for the network route. `route -n get 10.254.253.1` returns a cloned
+    // host route, with destination 10.254.253.1 and no mask, once that address
+    // has been used. That clone is not the 10.254.253.0/24 route.
+    let route = runCommand("/sbin/route", ["-n", "get", "-net", "10.254.253.0/24"])
     let loaded = job.status == 0
     let running = loaded && job.stdout.contains("state = running")
     let routed = stableRouteInterface(route.stdout) != nil

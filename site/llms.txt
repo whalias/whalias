@@ -1,0 +1,26 @@
+# Whalias
+
+> Whalias gives each Docker container on a Mac a name under .wha.internal, its own address, and HTTPS the browser trusts.
+
+Whalias is available today for macOS 26 or later on Apple Silicon, with Docker Desktop or OrbStack. Linux and Windows are planned and have no installer yet. The Mac app is the installer. It is open source under the Apache-2.0 license.
+
+Leave the image source on Docker Hub for regular use. A folder on this Mac is for developing a Whalias image built on this Mac, and is not normally needed. Setup asks for an administrator password, and macOS then asks again to trust the Whalias certificate. Releases are not notarized. If Open Anyway is unavailable, run `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` on the copy in Applications.
+
+Compose projects get names such as `web.myproject.wha.internal` with no `ports:` section. Each container has its own address, so several projects can use the same port. The names are for the Mac. Containers still reach each other by their usual Docker names. UDP, including HTTP/3, is not supported.
+
+The HTML pages contain hidden notes and `<template>` blocks for a future Linux and Windows release. Those blocks are not the current product.
+
+## Docs
+
+- [Overview](https://whalias.dev/docs.md): What Whalias does, how it compares with OrbStack, proxies, mkcert, and docker-mac-net-connect, and how the local certificate is limited to .wha.internal.
+- [Installation](https://whalias.dev/install.md): Requirements, the disk image, Homebrew, what setup adds, certificate trust for Firefox, Node.js, and Python, and uninstall.
+- [Running Whalias](https://whalias.dev/running.md): The window, menu bar, settings, `whalias ls`, `whalias open`, `whalias uninstall`, and troubleshooting.
+- [Configuring containers](https://whalias.dev/containers.md): Names, stable addresses, Docker networks, HTTPS ports, the two labels, gRPC, and recipes.
+
+## Optional
+
+- [Homepage](https://whalias.dev/index.md): The same product, as the marketing page describes it.
+- [Full documentation in one file](https://whalias.dev/llms-full.txt): The homepage and the four docs pages, in that order.
+- [Website](https://whalias.dev/): The pages people see.
+- [GitHub](https://github.com/whalias/whalias): Source code and issues.
+- [Releases](https://github.com/whalias/whalias/releases/latest): The unsigned macOS disk image.
