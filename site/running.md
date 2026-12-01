@@ -44,13 +44,14 @@ Maintenance:
 
 ## Command line
 
-Setup installs `whalias`. It has three commands.
+Setup installs `whalias`. It has four commands.
 
 | Command | What it does |
 | --- | --- |
 | `whalias ls` | Lists container names, the container each belongs to, and its link if it has one. |
 | `whalias ls --json` | The same list as JSON. |
 | `whalias open <name>` | Opens the name's link in the browser. Use the full name, for example `whalias open web.myproject.wha.internal`. |
+| `whalias ca` | Prints `/etc/whalias/ca.pem` and the public certificate. `whalias ca > ca.pem` saves the certificate. See [Calling HTTPS from a container](containers.md#calling-https-from-a-container). |
 | `whalias uninstall` | Removes Whalias after asking for your password. |
 
 If a Compose service is scaled to more than one container, the service name belongs to all of them, and `whalias open` stops with `<name> is listed more than once`. Use one container's own name, such as `myproject-web-2.wha.internal`.

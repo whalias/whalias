@@ -14,8 +14,8 @@ The HTML pages contain hidden notes and `<template>` blocks for a future Linux a
 
 - [Overview](https://whalias.dev/docs.md): What Whalias does, how it compares with OrbStack, proxies, mkcert, and docker-mac-net-connect, and how the local certificate is limited to .wha.internal.
 - [Installation](https://whalias.dev/install.md): Requirements, the disk image, Homebrew, what setup adds, certificate trust for Firefox, Node.js, and Python, and uninstall.
-- [Running Whalias](https://whalias.dev/running.md): The window, menu bar, settings, `whalias ls`, `whalias open`, `whalias uninstall`, and troubleshooting.
-- [Configuring containers](https://whalias.dev/containers.md): Names, stable addresses, Docker networks, HTTPS ports, the two labels, gRPC, and recipes.
+- [Running Whalias](https://whalias.dev/running.md): The window, menu bar, settings, `whalias ls`, `whalias open`, `whalias ca`, `whalias uninstall`, and troubleshooting.
+- [Configuring containers](https://whalias.dev/containers.md): Names, stable addresses, Docker networks, HTTPS ports, trusting the certificate from inside a container, the two labels, gRPC, and recipes.
 
 ## Optional
 

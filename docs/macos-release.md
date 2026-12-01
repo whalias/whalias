@@ -45,7 +45,7 @@ App
 - [x] The window can trust the CA again or remove it and its trust setting. Remove leaves `/etc/whalias/ca.untrusted`, and Repair does not trust the CA again while it is there.
 - [x] A later launch starts the controller without a password and runs Repair only when a piece is missing or the installed helper differs from the app's.
 - [x] Start at login is on after first launch and can be turned off in Settings.
-- [x] `whalias ls`, `whalias open`, and `whalias uninstall` are the only commands.
+- [x] `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall` are the commands. `whalias ca` prints the public certificate at `/etc/whalias/ca.pem`.
 
 Uninstall
 

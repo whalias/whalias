@@ -78,7 +78,6 @@ The longer comparison is in [Overview](docs.md).
 
 Install from the [disk image](https://github.com/whalias/whalias/releases/latest) or with Homebrew. The steps are in [Installation](install.md).
 
-
 # Overview
 
 Whalias gives each Docker container on your Mac a name like `web.myproject.wha.internal`. Open it in a browser over trusted HTTPS, or connect to any port it listens on. Two projects can both use port 3000 or 5432 at the same time, and you can leave out the `-p` mappings.
@@ -138,7 +137,7 @@ Whalias is open source under Apache-2.0 and works with the Compose files you alr
 
 ## Security
 
-Browsers need a trusted certificate for HTTPS. Public authorities cannot issue certificates for a private name such as `.wha.internal`, so setup creates a certificate authority on your Mac and adds it to the System keychain. Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting. See [Installation](install.md).
+Browsers need a trusted certificate for HTTPS. Public authorities cannot issue certificates for a private name such as `.wha.internal`, so setup creates a certificate authority on your Mac and adds it to the System keychain. Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting. See [Installation](install.md). A program inside a container does not use the Mac keychain. See [Calling HTTPS from a container](containers.md#calling-https-from-a-container).
 
 The CA certificate has a name constraint that limits it to `.wha.internal`. macOS and browsers reject any certificate from this CA for github.com, a bank, or any other site.
 
@@ -169,7 +168,6 @@ Starting, stopping, and restarting Whalias do not need a password. Repair, the C
 | macOS | Available | macOS 26 or later on Apple Silicon, with Docker Desktop or OrbStack | The app, the menu bar icon, `.wha.internal` names with HTTPS, and the `whalias` command |
 | Linux | Planned | Not announced | No installer yet |
 | Windows | Planned | Not announced | No installer yet |
-
 
 # Installation
 
@@ -216,7 +214,7 @@ Uninstall removes all of this.
 | Whalias certificate | The System keychain, named Whalias. A copy is at `/etc/whalias/ca.pem`. | Lets the browser trust HTTPS on `.wha.internal` names. It works for those names only. |
 | Name lookups | `/etc/resolver/wha.internal` | Sends `.wha.internal` lookups to Whalias. Every other domain is looked up as usual. |
 | Background helper | Starts with the Mac. It appears as Whalias under Login Items. | Connects the Mac to the containers, so names work while the app is closed. |
-| `whalias` command | `/usr/local/bin/whalias` | `whalias ls`, `whalias open`, and `whalias uninstall`. |
+| `whalias` command | `/usr/local/bin/whalias` | `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall`. |
 | Settings and logs | `/etc/whalias/`, `/var/lib/whalias/`, and `/var/log/whalias/` | Setup choices, the Docker engine Whalias uses, and the helper's logs. |
 | Container, network, and volume | The `whalias` container, the `whalias` network, and the `whalias-data` volume. | The service that names containers, issues their certificates, and forwards traffic. |
 
@@ -267,7 +265,6 @@ docker volume rm whalias-data
 
 If you move the app to the Trash first, Whalias keeps working until the background helper next starts, usually at the next restart. The helper then sees the app is gone and removes the pieces above, including itself. The Docker parts are removed only if Docker is running then.
 
-
 # Running Whalias
 
 The Whalias app shows your container names, tells you when something needs attention, and holds the settings. The `whalias` command gives you the same names in the terminal.
@@ -314,13 +311,14 @@ Maintenance:
 
 ## Command line
 
-Setup installs `whalias`. It has three commands.
+Setup installs `whalias`. It has four commands.
 
 | Command | What it does |
 | --- | --- |
 | `whalias ls` | Lists container names, the container each belongs to, and its link if it has one. |
 | `whalias ls --json` | The same list as JSON. |
 | `whalias open <name>` | Opens the name's link in the browser. Use the full name, for example `whalias open web.myproject.wha.internal`. |
+| `whalias ca` | Prints `/etc/whalias/ca.pem` and the public certificate. `whalias ca > ca.pem` saves the certificate. See [Calling HTTPS from a container](containers.md#calling-https-from-a-container). |
 | `whalias uninstall` | Removes Whalias after asking for your password. |
 
 If a Compose service is scaled to more than one container, the service name belongs to all of them, and `whalias open` stops with `<name> is listed more than once`. Use one container's own name, such as `myproject-web-2.wha.internal`.
@@ -366,7 +364,6 @@ A `docker run` container has no working name: a plain `docker run` uses Docker's
 Names stop working on a VPN: some VPNs, such as Zscaler, GlobalProtect, and Cisco AnyConnect, and some browser secure DNS settings skip Whalias. Turn on Hosts-file fallback, and turn it off and on again after you add containers.
 
 Logs: `docker logs whalias` shows the container. The helper writes `/var/log/whalias/tunnel.log`.
-
 
 # Configuring containers
 
@@ -452,9 +449,85 @@ When Whalias provides HTTPS, the app serves plain HTTP. Whalias adds a certifica
 
 When the container provides HTTPS, it listens on port 443 and no label points elsewhere. Whalias passes the encrypted connection through, so an nginx, Caddy, or Traefik setup inside the container keeps its own certificates. `whalias ls --json` reports `"certificate": "container"`.
 
-Firefox, Node.js, Python, and curl need one setting to trust Whalias. See [Installation](install.md).
+Programs on the Mac that keep their own certificate list, such as Firefox, Node.js, Python, and curl, need one setting. See [Installation](install.md). A program inside a container needs [Calling HTTPS from a container](#calling-https-from-a-container).
 
 A container can use both. Serve your own domain with your own certificate on port 443, serve plain HTTP on another port such as 8080, and set `dev.whalias.http-port: "8080"`. The container's `.wha.internal` names get the Whalias certificate and go to port 8080. Any other name, such as `app.acme.test`, goes to port 443 and gets your certificate. Point that domain at the address from `whalias ls` with a line in `/etc/hosts`. The address stays the same when you recreate the container.
+
+## Calling HTTPS from a container
+
+The certificate in the Mac keychain is not inside a container. A browser on the Mac can open `https://login.app.wha.internal`. The same address called from a program inside a container fails until that container trusts the Whalias certificate. .NET reports this as `PartialChain`.
+
+Use `http://<name>.wha.internal:<port>` when the program can use a different address. When it has to use the `https://` address, install the certificate in that container. The certificate works for `.wha.internal` names only. A verifier that honors its name limit will not accept it for a public site.
+
+`whalias ca` prints `/etc/whalias/ca.pem` and then the certificate. To save just the certificate:
+
+```bash
+whalias ca > ca.pem
+```
+
+The path stays on the screen. The saved file is the certificate. Docker Desktop does not share `/etc` until you add `/etc/whalias` in its file sharing settings, so a mount of that path is denied until you do. OrbStack can mount the file as it is. Copying `ca.pem` into the image works either way. Do not mount the `whalias-data` volume. It holds the private key.
+
+### .NET, Go, and curl
+
+On Debian, Ubuntu, and Alpine, copy the certificate to `/usr/local/share/ca-certificates/whalias.crt` and run `update-ca-certificates` before the process starts. Alpine needs the `ca-certificates` package installed. .NET on Linux, Go, and curl then use the system bundle. Appending the certificate to `ca-certificates.crt` by hand does not stick: the next `update-ca-certificates` removes it.
+
+The ASP.NET image is Debian and already has that tool. This runs it, then starts the app. Put the app's real command in place of `dotnet YourApp.dll`.
+
+```yaml
+services:
+  api:
+    image: mcr.microsoft.com/dotnet/aspnet:8.0
+    volumes:
+      - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+    entrypoint: ["sh", "-c", "update-ca-certificates && exec dotnet YourApp.dll"]
+```
+
+A read-only container cannot update the bundle. Copy the certificate in the Dockerfile instead. Run `whalias ca > ca.pem` in the build directory first.
+
+```dockerfile
+COPY ca.pem /usr/local/share/ca-certificates/whalias.crt
+RUN update-ca-certificates
+```
+
+`curl --cacert` replaces the list for that one request. Use it when the request only talks to a `.wha.internal` name. After `update-ca-certificates`, curl no longer needs it.
+
+### Node.js
+
+Node keeps its own list and does not read the system bundle. `NODE_EXTRA_CA_CERTS` adds the Whalias certificate to the ones Node already trusts, so public HTTPS keeps working.
+
+```yaml
+volumes:
+  - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+environment:
+  NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/whalias.crt
+```
+
+### Python
+
+`requests` and many other libraries use `certifi`, not the system bundle. Pointing `REQUESTS_CA_BUNDLE` or `SSL_CERT_FILE` at the Whalias file alone makes public HTTPS from that container fail. Append the Whalias certificate to a copy of the certifi bundle, and point both variables at the copy.
+
+```bash
+python3 - <<'PY'
+import shutil, certifi
+shutil.copyfile(certifi.where(), "/tmp/whalias-ca-bundle.pem")
+with open("/tmp/whalias-ca-bundle.pem", "a") as out, open("/usr/local/share/ca-certificates/whalias.crt") as extra:
+    out.write("\n")
+    out.write(extra.read())
+PY
+export REQUESTS_CA_BUNDLE=/tmp/whalias-ca-bundle.pem
+export SSL_CERT_FILE=/tmp/whalias-ca-bundle.pem
+```
+
+### Java
+
+The JVM reads `cacerts`, not the system bundle. Import the certificate when `keytool` is present. The usual store password is `changeit`. Older JDKs keep the file at `$JAVA_HOME/jre/lib/security/cacerts`. A read-only image has to do this when the image is built.
+
+```bash
+keytool -importcert -noprompt -alias whalias \
+  -keystore "$JAVA_HOME/lib/security/cacerts" \
+  -storepass changeit \
+  -file /usr/local/share/ca-certificates/whalias.crt
+```
 
 ## gRPC
 

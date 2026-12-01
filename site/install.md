@@ -43,7 +43,7 @@ Uninstall removes all of this.
 | Whalias certificate | The System keychain, named Whalias. A copy is at `/etc/whalias/ca.pem`. | Lets the browser trust HTTPS on `.wha.internal` names. It works for those names only. |
 | Name lookups | `/etc/resolver/wha.internal` | Sends `.wha.internal` lookups to Whalias. Every other domain is looked up as usual. |
 | Background helper | Starts with the Mac. It appears as Whalias under Login Items. | Connects the Mac to the containers, so names work while the app is closed. |
-| `whalias` command | `/usr/local/bin/whalias` | `whalias ls`, `whalias open`, and `whalias uninstall`. |
+| `whalias` command | `/usr/local/bin/whalias` | `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall`. |
 | Settings and logs | `/etc/whalias/`, `/var/lib/whalias/`, and `/var/log/whalias/` | Setup choices, the Docker engine Whalias uses, and the helper's logs. |
 | Container, network, and volume | The `whalias` container, the `whalias` network, and the `whalias-data` volume. | The service that names containers, issues their certificates, and forwards traffic. |
 

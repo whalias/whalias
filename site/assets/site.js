@@ -1164,11 +1164,11 @@
       desc: 'Hosts-file fallback, starting at login, Repair, Restart tunnel, and certificate trust.'
     },
     {
-      title: 'Command line: whalias ls, open, uninstall',
+      title: 'Command line: whalias ls, open, ca, uninstall',
       page: 'Running',
       href: './running.html#cli',
-      keywords: 'cli command line terminal whalias ls --json whalias open whalias uninstall',
-      desc: 'List your names, open a link, or uninstall from the terminal.'
+      keywords: 'cli command line terminal whalias ls --json whalias open whalias ca whalias uninstall certificate ca.pem',
+      desc: 'List your names, open a link, print the certificate, or uninstall from the terminal.'
     },
     {
       title: 'JSON output',
@@ -1211,6 +1211,13 @@
       href: './containers.html#ports-and-tls',
       keywords: 'https ports 80 8080 3000 5000 8000 443 link certificate dev.whalias.http-port label vite',
       desc: 'How Whalias finds your website, and the label for other ports.'
+    },
+    {
+      title: 'Calling HTTPS from a container',
+      page: 'Containers',
+      href: './containers.html#container-trust',
+      keywords: 'container trust ca.pem whalias ca partialchain dotnet python java node update-ca-certificates NODE_EXTRA_CA_CERTS certifi keytool cacerts',
+      desc: 'Install the Whalias certificate inside a container that calls an https .wha.internal name.'
     },
     {
       title: 'Your own certificate alongside Whalias',

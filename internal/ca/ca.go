@@ -73,6 +73,18 @@ func LoadOrCreate(dir string) (*CA, error) {
 	}
 }
 
+// PublicRootPEM returns the canonical public PEM for one Whalias root.
+// pemBytes must be a single certificate and must be the name-constrained
+// wha.internal authority this package issues. A private key or a second PEM
+// block is an error. The subject name is not checked here.
+func PublicRootPEM(pemBytes []byte) ([]byte, error) {
+	_, canonical, err := parseRootPEM(pemBytes)
+	if err != nil {
+		return nil, err
+	}
+	return canonical, nil
+}
+
 // ReadCertificatePEM reads ca.crt from dir and returns the canonical public
 // PEM. It does not read ca.key, and it does not create files. A missing,
 // unreadable, or invalid certificate is an error.

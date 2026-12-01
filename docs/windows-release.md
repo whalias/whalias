@@ -76,7 +76,7 @@ Run on Windows 11 with Docker Desktop, from an elevated PowerShell. Keep the log
   - [ ] Trust CA and Remove CA trust. UAC. Remove CA trust is remembered, so Repair does not add the CA back. Only Trust CA or a fresh install does.
   - [ ] Technical details: the recorded Docker socket, the service state, and the other installed copy when there is one.
   - [ ] Uninstall, after a confirmation that says what it removes and that other containers stay.
-- [ ] `whalias ls`, `whalias open`, and `whalias uninstall` are the only commands. Anything else prints the usage and exits.
+- [ ] `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall` are the only commands. Anything else prints the usage and exits.
 - [ ] `whalias open <name>` takes the full name as `whalias ls` prints it, refuses a name that is listed more than once, and opens only `https://<name>`.
 
 ## 5. Uninstall

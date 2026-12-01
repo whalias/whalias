@@ -18,7 +18,9 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer, sys Sy
 		return cmdOpen(ctx, args[1:], stdout, stderr, sys)
 	case "uninstall":
 		return cmdUninstall(ctx, args[1:], stdout, stderr, sys)
-	case "doctor", "install", "update", "config", "version", "ca":
+	case "ca":
+		return cmdCA(args[1:], stdout, stderr, sys)
+	case "doctor", "install", "update", "config", "version":
 		fmt.Fprintf(stderr, "whalias: unknown command %q\n%s", args[0], usageText)
 		return 2
 	case "-h", "--help", "help":
@@ -32,5 +34,6 @@ func runCLI(ctx context.Context, args []string, stdout, stderr io.Writer, sys Sy
 
 const usageText = `usage: whalias ls [--json]
        whalias open <name>
+       whalias ca
        whalias uninstall
 `

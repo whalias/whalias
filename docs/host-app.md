@@ -93,12 +93,13 @@ The window can copy a URL, open a URL, and turn the hosts-file fallback on or of
 
 ## The `whalias` command
 
-The app installs this on first launch, at `/usr/local/bin/whalias`. Uninstall deletes it. It is a way to list names and open one from a terminal. It is not a second installer.
+The app installs this on first launch, at `/usr/local/bin/whalias`. Uninstall deletes it. It lists names, opens one, and prints the public certificate. It is not a second installer.
 
 | Command | Does |
 | --- | --- |
 | `whalias ls` | Lists names and addresses. `--json` uses `https://<name>` with no port when there is a link, and omits `url` otherwise. `certificate` is `container` or `whalias`, or omitted with the link. There is no `http://` Open URL |
 | `whalias open <name>` | Opens that name in the browser |
+| `whalias ca` | Prints `/etc/whalias/ca.pem` and the public certificate. Redirecting stdout saves the certificate alone. The private key stays in the volume |
 | `whalias uninstall` | The same cleanup as the window's Uninstall |
 
 There is no `whalias doctor`, no `whalias install`, and no `whalias update`. Health is the window. Installing is opening the app. A new version is a new DMG or `brew upgrade --cask whalias`.

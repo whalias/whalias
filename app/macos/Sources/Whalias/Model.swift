@@ -155,7 +155,7 @@ final class AppModel {
     }
 
     func restartTunnel() async {
-        if installedHelperDiffers() {
+        if installedHelperDiffers() || installedCommandDiffers() {
             await runPrivileged("repair", success: "The tunnel service was updated.")
             return
         }
@@ -432,7 +432,7 @@ final class AppModel {
         }
         bootStatus = "Checking the tunnel..."
         let hostMissing = !nameLookupsInstalled || !missingPieces(controllerRunning: controllerRunning).isEmpty
-        if installedHelperDiffers() || hostMissing {
+        if installedHelperDiffers() || installedCommandDiffers() || hostMissing {
             bootStatus = "Starting the tunnel service (may need admin auth)..."
             await repair()
         } else if await TunnelControl.send("ping") != "pong" {
@@ -462,6 +462,19 @@ final class AppModel {
         }
         guard let bundledData = try? Data(contentsOf: bundled),
               let installedData = try? Data(contentsOf: URL(fileURLWithPath: HostPaths.helper)) else {
+            return true
+        }
+        return bundledData != installedData
+    }
+
+    /// Repair copies /usr/local/bin/whalias from the app. A newer app keeps
+    /// the installed command until that copy happens.
+    private func installedCommandDiffers() -> Bool {
+        guard let bundled = Bundle.main.url(forResource: "whalias", withExtension: nil) else {
+            return false
+        }
+        guard let bundledData = try? Data(contentsOf: bundled),
+              let installedData = try? Data(contentsOf: URL(fileURLWithPath: HostPaths.command)) else {
             return true
         }
         return bundledData != installedData

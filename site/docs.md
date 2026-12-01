@@ -57,7 +57,7 @@ Whalias is open source under Apache-2.0 and works with the Compose files you alr
 
 ## Security
 
-Browsers need a trusted certificate for HTTPS. Public authorities cannot issue certificates for a private name such as `.wha.internal`, so setup creates a certificate authority on your Mac and adds it to the System keychain. Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting. See [Installation](install.md).
+Browsers need a trusted certificate for HTTPS. Public authorities cannot issue certificates for a private name such as `.wha.internal`, so setup creates a certificate authority on your Mac and adds it to the System keychain. Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting. See [Installation](install.md). A program inside a container does not use the Mac keychain. See [Calling HTTPS from a container](containers.md#calling-https-from-a-container).
 
 The CA certificate has a name constraint that limits it to `.wha.internal`. macOS and browsers reject any certificate from this CA for github.com, a bank, or any other site.
 

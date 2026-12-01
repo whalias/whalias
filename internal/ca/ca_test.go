@@ -445,6 +445,10 @@ func TestReadCertificatePEM(t *testing.T) {
 	if !bytes.Equal(got, c.CertificatePEM()) {
 		t.Fatal("ReadCertificatePEM did not return the canonical certificate")
 	}
+	public, err := PublicRootPEM(got)
+	if err != nil || !bytes.Equal(public, got) {
+		t.Fatalf("PublicRootPEM: %v", err)
+	}
 	if bytes.Contains(got, []byte("PRIVATE KEY")) {
 		t.Fatal("ReadCertificatePEM returned a private key")
 	}
@@ -503,6 +507,13 @@ func TestReadCertificatePEM(t *testing.T) {
 	writeFile(t, filepath.Join(unconstrained, "ca.crt"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 	if _, err := ReadCertificatePEM(unconstrained); err == nil {
 		t.Fatal("unconstrained certificate was accepted")
+	}
+	unconstrainedPEM, err := os.ReadFile(filepath.Join(unconstrained, "ca.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublicRootPEM(unconstrainedPEM); err == nil {
+		t.Fatal("PublicRootPEM accepted an unconstrained certificate")
 	}
 	if _, err := os.Stat(filepath.Join(unconstrained, "ca.key")); !os.IsNotExist(err) {
 		t.Fatal("ReadCertificatePEM created ca.key")

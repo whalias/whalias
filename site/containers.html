@@ -599,6 +599,7 @@
           <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
           <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
           <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+          <a class="sidebar-sublink" href="./containers.html#container-trust">HTTPS from a container</a>
           <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
           <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
         </div>
@@ -995,7 +996,7 @@
         </div>
 
         <p>
-          Tools that keep their own certificate list, such as Firefox, Node.js, Python, and <code>curl</code>, need one setting to trust Whalias. See <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>.
+          Programs on your Mac that keep their own certificate list, such as Firefox, Node.js, Python, and <code>curl</code>, need one setting to trust Whalias. See <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>. A program inside a container needs <a href="#container-trust">the steps below</a>.
         </p>
 
         <h3 id="hybrid-sni">Your own certificate alongside Whalias</h3>
@@ -1009,6 +1010,114 @@
         <p>
           To point your own domain at the container, look up its address with <code>whalias ls</code> and add a line to <code>/etc/hosts</code>. The address stays the same when you recreate the container. There's a full example in the <a href="#recipes">recipes</a> below.
         </p>
+
+        <!-- ================================================================
+             Calling HTTPS from a container (#container-trust)
+             ================================================================ -->
+        <h2 id="container-trust">Calling HTTPS from a container</h2>
+        <p>
+          The certificate in your Mac's keychain is not inside a container. A browser on the Mac can open <code>https://login.app.wha.internal</code>. The same address called from a program inside a container fails until that container trusts the Whalias certificate. <code>.NET</code> reports this as <code>PartialChain</code>.
+        </p>
+        <p>
+          Use <code>http://&lt;name&gt;.wha.internal:&lt;port&gt;</code> when the program can use a different address. When it has to use the <code>https://</code> address, install the certificate in that container. The certificate works for <code>.wha.internal</code> names only. A verifier that honors its name limit will not accept it for a public site.
+        </p>
+        <p>
+          <code>whalias ca</code> prints <code>/etc/whalias/ca.pem</code> and then the certificate. To save just the certificate, run:
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">Terminal</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>whalias ca &gt; ca.pem</code></pre>
+        </div>
+        <p>
+          The path stays on the screen. The saved file is the certificate. Docker Desktop does not share <code>/etc</code> until you add <code>/etc/whalias</code> in its file sharing settings, so a mount of that path is denied until you do. OrbStack can mount the file as it is. Copying <code>ca.pem</code> into the image works either way. Do not mount the <code>whalias-data</code> volume. It holds the private key.
+        </p>
+
+        <h3 id="container-trust-bundle">.NET, Go, and curl</h3>
+        <p>
+          On Debian, Ubuntu, and Alpine, copy the certificate to <code>/usr/local/share/ca-certificates/whalias.crt</code> and run <code>update-ca-certificates</code> before the process starts. Alpine needs the <code>ca-certificates</code> package installed. <code>.NET</code> on Linux, Go, and curl then use the system bundle. Appending the certificate to <code>ca-certificates.crt</code> by hand does not stick: the next <code>update-ca-certificates</code> removes it.
+        </p>
+        <p>
+          The ASP.NET image is Debian and already has that tool. This runs it, then starts the app. Put your app's real command in place of <code>dotnet YourApp.dll</code>.
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">compose.yaml</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>services:
+  api:
+    image: mcr.microsoft.com/dotnet/aspnet:8.0
+    volumes:
+      - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+    entrypoint: ["sh", "-c", "update-ca-certificates &amp;&amp; exec dotnet YourApp.dll"]</code></pre>
+        </div>
+        <p>
+          A read-only container cannot update the bundle. Copy the certificate in the Dockerfile instead. Run <code>whalias ca &gt; ca.pem</code> in the build directory first.
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">Dockerfile</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>COPY ca.pem /usr/local/share/ca-certificates/whalias.crt
+RUN update-ca-certificates</code></pre>
+        </div>
+        <p>
+          <code>curl --cacert</code> replaces the list for that one request. Use it when the request only talks to a <code>.wha.internal</code> name. After <code>update-ca-certificates</code>, curl no longer needs it.
+        </p>
+
+        <h3 id="container-trust-node">Node.js</h3>
+        <p>
+          Node keeps its own list and does not read the system bundle. <code>NODE_EXTRA_CA_CERTS</code> adds the Whalias certificate to the ones Node already trusts, so public HTTPS keeps working.
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">compose.yaml</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>volumes:
+  - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+environment:
+  NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/whalias.crt</code></pre>
+        </div>
+
+        <h3 id="container-trust-python">Python</h3>
+        <p>
+          <code>requests</code> and many other libraries use <code>certifi</code>, not the system bundle. Pointing <code>REQUESTS_CA_BUNDLE</code> or <code>SSL_CERT_FILE</code> at the Whalias file alone makes public HTTPS from that container fail. Append the Whalias certificate to a copy of the certifi bundle, and point both variables at the copy.
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">Shell</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>python3 - &lt;&lt;'PY'
+import shutil, certifi
+shutil.copyfile(certifi.where(), "/tmp/whalias-ca-bundle.pem")
+with open("/tmp/whalias-ca-bundle.pem", "a") as out, open("/usr/local/share/ca-certificates/whalias.crt") as extra:
+    out.write("\n")
+    out.write(extra.read())
+PY
+export REQUESTS_CA_BUNDLE=/tmp/whalias-ca-bundle.pem
+export SSL_CERT_FILE=/tmp/whalias-ca-bundle.pem</code></pre>
+        </div>
+
+        <h3 id="container-trust-java">Java</h3>
+        <p>
+          The JVM reads <code>cacerts</code>, not the system bundle. Import the certificate when <code>keytool</code> is present. The usual store password is <code>changeit</code>. Older JDKs keep the file at <code>$JAVA_HOME/jre/lib/security/cacerts</code>. A read-only image has to do this when the image is built.
+        </p>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-lang">Shell</span>
+            <button type="button" class="copy-btn" data-copy>Copy</button>
+          </div>
+          <pre><code>keytool -importcert -noprompt -alias whalias \
+  -keystore "$JAVA_HOME/lib/security/cacerts" \
+  -storepass changeit \
+  -file /usr/local/share/ca-certificates/whalias.crt</code></pre>
+        </div>
 
         <!-- ================================================================
              6. gRPC & Cleartext HTTP/2 (#grpc-h2c)

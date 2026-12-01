@@ -294,6 +294,7 @@
         <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
         <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
         <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+        <a class="sidebar-sublink" href="./containers.html#container-trust">HTTPS from a container</a>
         <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
         <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
       </div>
@@ -506,7 +507,7 @@ psql -h db.myproject.wha.internal -p 5432 -U postgres</code></pre>
         Browsers need a trusted certificate for <code>https://</code>, and features like secure cookies, passkeys, service workers, and camera access only work over HTTPS. Public authorities like Let's Encrypt can't issue certificates for a private name such as <code>.wha.internal</code>, so setup creates a certificate authority (CA) on your Mac and adds it to the System keychain.
       </p>
       <p>
-        Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting; see <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>.
+        Safari and Chrome trust it right away. Firefox, Node.js, and Python each need one setting; see <a href="./install.html#ca-trust">Trusting the Whalias certificate</a>. A program inside a container does not use the Mac keychain. See <a href="./containers.html#container-trust">Calling HTTPS from a container</a>.
       </p>
 
       <h3 id="ca-restricted">It only works for <code>.wha.internal</code></h3>

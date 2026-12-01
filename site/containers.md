@@ -82,9 +82,85 @@ When Whalias provides HTTPS, the app serves plain HTTP. Whalias adds a certifica
 
 When the container provides HTTPS, it listens on port 443 and no label points elsewhere. Whalias passes the encrypted connection through, so an nginx, Caddy, or Traefik setup inside the container keeps its own certificates. `whalias ls --json` reports `"certificate": "container"`.
 
-Firefox, Node.js, Python, and curl need one setting to trust Whalias. See [Installation](install.md).
+Programs on the Mac that keep their own certificate list, such as Firefox, Node.js, Python, and curl, need one setting. See [Installation](install.md). A program inside a container needs [Calling HTTPS from a container](#calling-https-from-a-container).
 
 A container can use both. Serve your own domain with your own certificate on port 443, serve plain HTTP on another port such as 8080, and set `dev.whalias.http-port: "8080"`. The container's `.wha.internal` names get the Whalias certificate and go to port 8080. Any other name, such as `app.acme.test`, goes to port 443 and gets your certificate. Point that domain at the address from `whalias ls` with a line in `/etc/hosts`. The address stays the same when you recreate the container.
+
+## Calling HTTPS from a container
+
+The certificate in the Mac keychain is not inside a container. A browser on the Mac can open `https://login.app.wha.internal`. The same address called from a program inside a container fails until that container trusts the Whalias certificate. .NET reports this as `PartialChain`.
+
+Use `http://<name>.wha.internal:<port>` when the program can use a different address. When it has to use the `https://` address, install the certificate in that container. The certificate works for `.wha.internal` names only. A verifier that honors its name limit will not accept it for a public site.
+
+`whalias ca` prints `/etc/whalias/ca.pem` and then the certificate. To save just the certificate:
+
+```bash
+whalias ca > ca.pem
+```
+
+The path stays on the screen. The saved file is the certificate. Docker Desktop does not share `/etc` until you add `/etc/whalias` in its file sharing settings, so a mount of that path is denied until you do. OrbStack can mount the file as it is. Copying `ca.pem` into the image works either way. Do not mount the `whalias-data` volume. It holds the private key.
+
+### .NET, Go, and curl
+
+On Debian, Ubuntu, and Alpine, copy the certificate to `/usr/local/share/ca-certificates/whalias.crt` and run `update-ca-certificates` before the process starts. Alpine needs the `ca-certificates` package installed. .NET on Linux, Go, and curl then use the system bundle. Appending the certificate to `ca-certificates.crt` by hand does not stick: the next `update-ca-certificates` removes it.
+
+The ASP.NET image is Debian and already has that tool. This runs it, then starts the app. Put the app's real command in place of `dotnet YourApp.dll`.
+
+```yaml
+services:
+  api:
+    image: mcr.microsoft.com/dotnet/aspnet:8.0
+    volumes:
+      - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+    entrypoint: ["sh", "-c", "update-ca-certificates && exec dotnet YourApp.dll"]
+```
+
+A read-only container cannot update the bundle. Copy the certificate in the Dockerfile instead. Run `whalias ca > ca.pem` in the build directory first.
+
+```dockerfile
+COPY ca.pem /usr/local/share/ca-certificates/whalias.crt
+RUN update-ca-certificates
+```
+
+`curl --cacert` replaces the list for that one request. Use it when the request only talks to a `.wha.internal` name. After `update-ca-certificates`, curl no longer needs it.
+
+### Node.js
+
+Node keeps its own list and does not read the system bundle. `NODE_EXTRA_CA_CERTS` adds the Whalias certificate to the ones Node already trusts, so public HTTPS keeps working.
+
+```yaml
+volumes:
+  - /etc/whalias/ca.pem:/usr/local/share/ca-certificates/whalias.crt:ro
+environment:
+  NODE_EXTRA_CA_CERTS: /usr/local/share/ca-certificates/whalias.crt
+```
+
+### Python
+
+`requests` and many other libraries use `certifi`, not the system bundle. Pointing `REQUESTS_CA_BUNDLE` or `SSL_CERT_FILE` at the Whalias file alone makes public HTTPS from that container fail. Append the Whalias certificate to a copy of the certifi bundle, and point both variables at the copy.
+
+```bash
+python3 - <<'PY'
+import shutil, certifi
+shutil.copyfile(certifi.where(), "/tmp/whalias-ca-bundle.pem")
+with open("/tmp/whalias-ca-bundle.pem", "a") as out, open("/usr/local/share/ca-certificates/whalias.crt") as extra:
+    out.write("\n")
+    out.write(extra.read())
+PY
+export REQUESTS_CA_BUNDLE=/tmp/whalias-ca-bundle.pem
+export SSL_CERT_FILE=/tmp/whalias-ca-bundle.pem
+```
+
+### Java
+
+The JVM reads `cacerts`, not the system bundle. Import the certificate when `keytool` is present. The usual store password is `changeit`. Older JDKs keep the file at `$JAVA_HOME/jre/lib/security/cacerts`. A read-only image has to do this when the image is built.
+
+```bash
+keytool -importcert -noprompt -alias whalias \
+  -keystore "$JAVA_HOME/lib/security/cacerts" \
+  -storepass changeit \
+  -file /usr/local/share/ca-certificates/whalias.crt
+```
 
 ## gRPC
 

@@ -324,6 +324,7 @@
         <a class="sidebar-sublink" href="./containers.html#naming">Container names</a>
         <a class="sidebar-sublink" href="./containers.html#networks">Docker networks</a>
         <a class="sidebar-sublink" href="./containers.html#ports-and-tls">HTTPS and ports</a>
+        <a class="sidebar-sublink" href="./containers.html#container-trust">HTTPS from a container</a>
         <a class="sidebar-sublink" href="./containers.html#grpc-h2c">gRPC</a>
         <a class="sidebar-sublink" href="./containers.html#recipes">Recipes</a>
       </div>
@@ -517,7 +518,7 @@
 
       <div class="os-panel is-active" data-os-panel="macos">
       <p>
-        Setup installs the <code>whalias</code> command for you. It has three commands. Everything else lives in the app.
+        Setup installs the <code>whalias</code> command for you. It has four commands. Everything else lives in the app.
       </p>
 
       <div class="table-wrap">
@@ -540,6 +541,10 @@
             <tr>
               <td><code>whalias open &lt;name&gt;</code></td>
               <td>Opens the name's link in your browser. Use the full name as <code>whalias ls</code> shows it, for example <code>whalias open web.myproject.wha.internal</code>.</td>
+            </tr>
+            <tr>
+              <td><code>whalias ca</code></td>
+              <td>Prints <code>/etc/whalias/ca.pem</code> and the public certificate. <code>whalias ca &gt; ca.pem</code> saves the certificate. See <a href="./containers.html#container-trust">Calling HTTPS from a container</a>.</td>
             </tr>
             <tr>
               <td><code>whalias uninstall</code></td>

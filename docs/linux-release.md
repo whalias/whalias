@@ -15,7 +15,7 @@ A Linux tray icon is not part of this plan. GNOME and KDE do not share one tray 
 
 ## 0. Decide the install
 
-The Mac answer turned out to be the app. A person opens Whalias.app, clicks Install, and enters one administrator password. The `whalias` command on macOS has no `install`, and it rejects `doctor`, `install`, `update`, `config`, `version`, and `ca` as unknown commands. Linux has no app in this plan. Something still has to do first-launch setup and the window's maintenance jobs.
+The Mac answer turned out to be the app. A person opens Whalias.app, clicks Install, and enters one administrator password. The `whalias` command on macOS has no `install`, and it rejects `doctor`, `install`, `update`, `config`, and `version` as unknown commands. `whalias ca` prints the public certificate at `/etc/whalias/ca.pem`. Linux has no app in this plan. Something still has to do first-launch setup and the window's maintenance jobs.
 
 - [ ] Decide what runs setup on Linux. WHALIAS-DESIGN.md section 11 says "that platform's host app" and no `install.sh`. host-app.md says Linux stays a CLI. Write one answer into both before building.
 - [ ] Decide the package formats on the GitHub release. Flatpak is out, for the socket reason above.
@@ -86,7 +86,7 @@ The Mac window is the health view. There is no `whalias doctor` on Linux either.
 
 ## 6. The `whalias` command
 
-- [ ] `whalias ls [--json]`, `whalias open <name>`, and `whalias uninstall` are the only commands. Anything else prints the usage and exits.
+- [ ] `whalias ls [--json]`, `whalias open <name>`, `whalias ca`, and `whalias uninstall` are the only commands. Anything else prints the usage and exits.
 - [ ] `whalias ls` runs `docker exec whalias whalias ls`. It refuses a list that contains an `http://` URL. With `--json` it also refuses a name outside `wha.internal` and a link that is not `https://<name>`.
 - [ ] `whalias open <name>` takes the full name as `whalias ls` prints it. It refuses a name that is listed more than once, with "`<name>` is listed more than once". It opens only `https://<name>`, with `xdg-open`.
 - [ ] Find the `docker` client at fixed absolute paths first, then the user's `PATH`, as on macOS.

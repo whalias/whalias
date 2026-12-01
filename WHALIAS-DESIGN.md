@@ -92,8 +92,10 @@ Whalias is meant to give the same experience with ordinary Docker:
 ### Out of scope, by decision
 
 - **HTTPS inside containers.** Inside a container, a name reaches the target container directly, and
-  no Whalias TLS endpoint sits in front of it. Use `http://name:port` inside. Accepted on
-  19 November 2026: containers would not trust Whalias's certificate authority (CA) anyway.
+  no Whalias TLS endpoint sits in front of it. Use `http://name:port` inside when the caller can.
+  A caller that must use `https://name` installs the public certificate itself. `whalias ca` prints
+  it. Whalias does not add that certificate to containers. Accepted on 19 November 2026, and kept
+  when container instructions were added: containers do not trust the CA unless the caller installs it.
 - **A native data-plane app.** Considered on 19 November 2026 and rejected. The menu-bar app in
   section 14 is a control panel on top of the container and the helper. It is not that app.
 - **UDP** for application traffic in the first version. TCP only for that traffic. The macOS tunnel
@@ -1011,6 +1013,7 @@ run `docker exec` into it. `uninstall` acts on the host.
 | --- | --- |
 | `whalias ls` | Lists names and addresses. On Linux, also ports, including skipped ports. On macOS, the stable address and the current DNAT destination. `--json` uses `https://<name>` with no port when there is a link, and omits `url` otherwise. `certificate` is `container` or `whalias`, or omitted with the link. There is no `http://` Open URL |
 | `whalias open web.myproject` | Opens the URL in the browser. Opening the status page with no name is later, with that page, and is not this macOS build |
+| `whalias ca` | Prints `/etc/whalias/ca.pem` and the public certificate. Redirecting stdout saves the certificate alone. The private key stays in the volume. A container that calls `https://<name>.wha.internal` has to install that certificate itself |
 | `whalias uninstall` | Removes Whalias. On macOS this is the same cleanup as the window's Uninstall |
 
 There is no `whalias doctor`. The window shows whether Docker, the controller, the tunnel, the
@@ -1091,9 +1094,10 @@ added one. Windows uninstall is not decided.
 
 ### Names and HTTPS inside containers
 
-- Inside a container, names reach the target directly over plain TCP; use `http://name:port`. HTTPS
-  with Whalias's certificates works only from the host. Accepted.
-- Containers don't trust Whalias's CA. Use plain HTTP between containers.
+- Inside a container, names reach the target directly over plain TCP. Use `http://name:port` when the
+  caller can. A caller that must use `https://name` installs the public certificate that `whalias ca`
+  prints. Whalias does not add that certificate to containers.
+- Containers don't trust Whalias's CA until that install. Plain HTTP between containers needs no certificate.
 
 ### Joining the shared network
 

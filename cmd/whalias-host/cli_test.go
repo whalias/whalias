@@ -32,12 +32,12 @@ func TestCommandsRejectAnythingButListOpenUninstall(t *testing.T) {
 		{"update"},
 		{"config"},
 		{"version"},
-		{"ca"},
 		{"help"},
 		{"ls", "extra"},
 		{"open"},
 		{"open", "web.wha.internal", "again"},
 		{"uninstall", "--force"},
+		{"ca", "extra"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := runCLI(context.Background(), args, &stdout, &stderr, &fakeSys{root: true})
@@ -49,6 +49,50 @@ func TestCommandsRejectAnythingButListOpenUninstall(t *testing.T) {
 		}
 		if stderr.Len() == 0 {
 			t.Fatalf("%v wrote no usage", args)
+		}
+	}
+}
+
+func TestCAPrintsThePublicCertificate(t *testing.T) {
+	dir := t.TempDir()
+	root, err := ca.LoadOrCreate(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes := root.CertificatePEM()
+	sys := &fakeSys{files: map[string][]byte{caFile: pemBytes}}
+	var stdout, stderr bytes.Buffer
+	code := runCLI(context.Background(), []string{"ca"}, &stdout, &stderr, sys)
+	if code != 0 {
+		t.Fatalf("exit %d stderr %q", code, stderr.String())
+	}
+	if stdout.String() != string(pemBytes) {
+		t.Fatalf("stdout %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "BEGIN CERTIFICATE") || strings.Contains(stdout.String(), "PRIVATE KEY") {
+		t.Fatalf("stdout is not a public certificate: %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), caFile) || !strings.Contains(stderr.String(), "container") {
+		t.Fatalf("stderr %q", stderr.String())
+	}
+}
+
+func TestCARejectsAFileThatIsNotTheWhaliasRoot(t *testing.T) {
+	cases := []struct {
+		name string
+		sys  *fakeSys
+	}{
+		{name: "missing", sys: &fakeSys{}},
+		{name: "symlink", sys: &fakeSys{links: map[string]struct{}{caFile: {}}}},
+		{name: "directory", sys: &fakeSys{dirs: map[string]struct{}{caFile: {}}}},
+		{name: "unconstrained", sys: &fakeSys{files: map[string][]byte{caFile: makeCert(t, "Whalias", "Whalias")}}},
+		{name: "private key", sys: &fakeSys{files: map[string][]byte{caFile: append(makeCert(t, "Whalias", "Whalias"), []byte("-----BEGIN PRIVATE KEY-----\n")...)}}},
+	}
+	for _, tc := range cases {
+		var stdout, stderr bytes.Buffer
+		code := runCLI(context.Background(), []string{"ca"}, &stdout, &stderr, tc.sys)
+		if code != 1 || stdout.Len() != 0 || stderr.Len() == 0 {
+			t.Fatalf("%s exit %d stdout %q stderr %q", tc.name, code, stdout.String(), stderr.String())
 		}
 	}
 }
