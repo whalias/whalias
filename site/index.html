@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Container domains &amp; trusted HTTPS for Docker — Whalias</title>
-  <meta name="description" content="Whalias gives each Docker container on your Mac a .wha.internal name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once. Open source.">
+  <meta name="description" content="Whalias gives each Docker container a .wha.internal name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once. Open source. macOS today; Linux and Windows coming soon.">
   <link rel="alternate" type="text/markdown" href="./index.md" title="Markdown version of this page">
   <link rel="alternate" type="text/plain" href="./llms.txt" title="Plain text summary">
   <script type="application/ld+json">
@@ -15,7 +15,7 @@
   "url": "https://whalias.dev/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS 26 or later on Apple Silicon",
-  "description": "Whalias gives each Docker container on your Mac a .wha.internal name, its own address, and HTTPS your browser trusts.",
+  "description": "Whalias gives each Docker container a .wha.internal name, its own address, and HTTPS your browser trusts.",
   "downloadUrl": "https://github.com/whalias/whalias/releases/latest",
   "softwareRequirements": "Docker Desktop or OrbStack",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -173,7 +173,7 @@
     <section class="hero lp-hero" aria-labelledby="lp-hero-title">
       <div class="container">
         <div class="lp-hero-copy">
-          <span class="hero-eyebrow">Open source, for Docker on your Mac</span>
+          <span class="hero-eyebrow">Open source, for Docker on your computer</span>
           <h1 class="hero-title" id="lp-hero-title">Every Docker container gets <span class="lp-title-accent">its own domain.</span></h1>
           <p class="hero-lead">Whalias gives each container a <code>.wha.internal</code> name, its own address, and HTTPS your browser trusts. Run several projects on the same ports at once, without <code>-p</code> mappings or a proxy to configure.</p>
           <div class="hero-actions">
@@ -181,6 +181,10 @@
               <svg width="17" height="17" aria-hidden="true"><use href="#lp-i-download"/></svg>
               Download for macOS
             </a>
+            <button type="button" class="btn btn-secondary" disabled>Windows, coming soon</button>
+            <button type="button" class="btn btn-secondary" disabled>Linux, coming soon</button>
+          </div>
+          <div class="hero-actions">
             <a class="btn btn-secondary" href="./docs.html">
               <svg width="16" height="16" aria-hidden="true"><use href="#lp-i-book"/></svg>
               Read the docs
@@ -399,8 +403,8 @@
       <div class="container">
         <div class="section-header">
           <span class="section-eyebrow">How it works</span>
-          <h2 class="section-title" id="how-it-works-title">From your Mac straight to the right container.</h2>
-          <p class="section-lead">Start your containers the way you always do. Whalias gives each one a name and its own address on your Mac, so browsers, terminals, and database clients reach it directly. Pick a scenario to see what happens.</p>
+          <h2 class="section-title" id="how-it-works-title">From your computer straight to the right container.</h2>
+          <p class="section-lead">Start your containers the way you always do. Whalias gives each one a name and its own address on your computer, so browsers, terminals, and database clients reach it directly. Pick a scenario to see what happens.</p>
         </div>
 
         <div class="lp-explorer" data-lp-explorer>
@@ -414,7 +418,7 @@
             <svg viewBox="0 0 1000 300" role="img" aria-labelledby="lp-svg-title" data-lp-svg>
               <title id="lp-svg-title">Your browser opens https://web.bookstore.wha.internal, which reaches the bookstore web container on port 3000 over trusted HTTPS.</title>
               <rect class="lp-svg-box" x="16" y="20" width="240" height="260" rx="14"/>
-              <text class="lp-svg-h" x="36" y="54">Your Mac</text>
+              <text class="lp-svg-h" x="36" y="54">Your computer</text>
               <text class="lp-svg-sub" x="36" y="75">Browser, CLI &amp; database clients</text>
               <g class="lp-svg-item is-on" data-lp-client="browser">
                 <rect x="32" y="108" width="208" height="40" rx="9"/>
@@ -473,7 +477,7 @@
               <h3 class="lp-explain-title" data-lp-ex-title>Open a web app by name, over trusted HTTPS</h3>
               <ol class="lp-steps" data-lp-ex-steps aria-live="polite">
                 <li>Open <code>https://web.bookstore.wha.internal</code> in any browser. No <code>localhost:3000</code> to remember.</li>
-                <li>Whalias presents a certificate your Mac already trusts, so there are no warnings to click through.</li>
+                <li>Whalias presents a certificate your computer already trusts, so there are no warnings to click through.</li>
                 <li>The request reaches your app on port <code>3000</code>. Whalias finds <code>80</code>, <code>8080</code>, <code>5000</code>, and <code>8000</code> the same way. Other ports need one label.</li>
                 <li>WebSockets, hot reload, and HTTP/2 work as-is. <code>web.analytics.wha.internal</code> runs side by side on its own <code>:3000</code>.</li>
               </ol>
@@ -504,14 +508,14 @@
         <div class="section-header">
           <span class="section-eyebrow">How Whalias compares</span>
           <h2 class="section-title" id="comparison-title">Good tools already exist. Here is where each one fits.</h2>
-          <p class="section-lead">Each of these tools is good at something, and Whalias borrows ideas from several of them. The table shows what you get for containers on a Mac without extra setup, Whalias included.</p>
+          <p class="section-lead">Each of these tools is good at something, and Whalias borrows ideas from several of them. The table shows what you get for local Docker containers without extra setup, Whalias included.</p>
         </div>
 
         <div class="compare-table lp-compare-wrap">
           <table class="compare-table lp-compare">
             <thead>
               <tr>
-                <th scope="col">For Docker containers on a Mac</th>
+                <th scope="col">For local Docker containers</th>
                 <th scope="col" class="lp-col-us">Whalias</th>
                 <th scope="col">OrbStack</th>
                 <th scope="col">Reverse proxies<br><span class="muted">Caddy, Traefik, nginx-proxy</span></th>
@@ -637,7 +641,7 @@
                 <ul>
                   <li>They use host ports <code>80</code> and <code>443</code>.</li>
                   <li>Each project needs labels or a shared network.</li>
-                  <li>When Caddy runs in Docker, you add its root certificate to your Mac yourself.</li>
+                  <li>When Caddy runs in Docker, you add its root certificate to your computer yourself.</li>
                   <li>A database connection has no hostname to route on, so each database still needs its own host port. Two projects can&rsquo;t both use <code>:5432</code>.</li>
                 </ul>
               </div>
@@ -655,7 +659,7 @@
               <div class="lp-pros">
                 <h4>Good at</h4>
                 <ul>
-                  <li>Trusted certificates and friendly names for servers running directly on your Mac, as well as in Docker.</li>
+                  <li>Trusted certificates and friendly names for servers running directly on your computer, as well as in Docker.</li>
                   <li>Simple, well known, and widely used. mkcert also runs on Windows, and localias on Linux.</li>
                 </ul>
               </div>
@@ -702,9 +706,9 @@
               <li>Firefox, Node.js, and Python keep their own certificate lists, so each needs <a href="./install.html#ca-trust">one extra setting</a> to trust Whalias.</li>
               <li>Setup asks for your administrator password, and macOS then asks again to trust the Whalias certificate.</li>
               <li>Releases aren't notarized by Apple yet, so macOS asks you to <a href="./install.html#install-dmg">approve the first launch</a>.</li>
-              <li><code>.wha.internal</code> names are for your Mac. Containers reach each other by their usual Docker names.</li>
+              <li><code>.wha.internal</code> names are for your computer. Containers reach each other by their usual Docker names.</li>
               <li>Plain <code>docker run</code> containers need a network you create. Compose creates one for you.</li>
-              <li>Tested with Docker Desktop and OrbStack running on your Mac.</li>
+              <li>Tested so far with Docker Desktop and OrbStack on macOS.</li>
             </ul>
           </article>
         </div>
@@ -757,7 +761,7 @@
               <span class="badge badge-navy">Security</span>
             </div>
             <h3>HTTPS for your containers only</h3>
-            <p>Setup adds a Whalias certificate authority to your Mac so browsers trust your containers. It works for <code>.wha.internal</code> names only. Your browser would reject it for <code>github.com</code> or any other public site. Uninstall removes it.</p>
+            <p>Setup adds a Whalias certificate authority to your computer so browsers trust your containers. It works for <code>.wha.internal</code> names only. Your browser would reject it for <code>github.com</code> or any other public site. Uninstall removes it.</p>
             <a class="lp-card-link" href="./docs.html#security-and-ca">More about security &rarr;</a>
           </article>
 
@@ -825,6 +829,7 @@
             </div>
             <p>Planned for a future release.</p>
             <div class="lp-card-actions">
+              <button type="button" class="btn btn-secondary btn-sm" disabled>Linux, coming soon</button>
               <a class="btn btn-secondary btn-sm" href="./install.html#linux">Linux status</a>
             </div>
           </article>
@@ -836,6 +841,7 @@
             </div>
             <p>Planned for a future release.</p>
             <div class="lp-card-actions">
+              <button type="button" class="btn btn-secondary btn-sm" disabled>Windows, coming soon</button>
               <a class="btn btn-secondary btn-sm" href="./install.html#windows">Windows status</a>
             </div>
           </article>
@@ -989,7 +995,7 @@
             if (!previewText) return;
             var name = btn.getAttribute('data-lp-name');
             if (btn.hasAttribute('data-lp-https')) {
-              setRichText(previewText, 'Opens `https://' + name + '` in your default browser, with a certificate your Mac trusts.');
+              setRichText(previewText, 'Opens `https://' + name + '` in your default browser, with a certificate your computer trusts.');
             } else {
               setRichText(previewText, '`' + name + '` has no web page. Connect a database client to `' + name + ':' + btn.getAttribute('data-lp-port') + '`.');
             }
@@ -1016,7 +1022,7 @@
           title: 'Open a web app by name, over trusted HTTPS',
           steps: [
             'Open `https://web.bookstore.wha.internal` in any browser. No `localhost:3000` to remember.',
-            'Whalias presents a certificate your Mac already trusts, so there are no warnings to click through.',
+            'Whalias presents a certificate your computer already trusts, so there are no warnings to click through.',
             'The request reaches your app on port `3000`. Whalias finds `80`, `8080`, `5000`, and `8000` the same way. Other ports need one label.',
             'WebSockets, hot reload, and HTTP/2 work as-is. `web.analytics.wha.internal` runs side by side on its own `:3000`.'
           ],

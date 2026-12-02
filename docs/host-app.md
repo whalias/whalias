@@ -130,6 +130,63 @@ First launch writes `AssociatedBundleIdentifiers` with the app's bundle id. The 
 
 The helper stays a shell script. The title comes from the app, not from replacing `/bin/sh`.
 
+## Shared surface
+
+Decided on 2 December 2026. The Mac app is the reference for the window, the tray menu, and the flows. Windows copies the labels, the order, and the flows in this section. Linux has no tray and no window. Linux uses the same `whalias` command and, where it has to say something, the same sentences.
+
+Each platform keeps its own widgets. The Mac window stays SwiftUI. The Windows window stays WPF. Linux stays a command. This section is the check that they still feel like one product. When a label, a menu item, or a flow changes in the Mac app, this section changes in the same edit. The Windows checklist copies it and does not invent a Windows name for the same action.
+
+The icon artwork is [logo.svg](logo.svg), the navy whale with three teal arrows, on every OS that shows an icon.
+
+### Tray menu
+
+The menu from the icon, in this order:
+
+1. The status phrase. It is a label, not a button.
+2. A separator, then up to five names that have an `https://` link. Running containers come first, then stopped ones.
+3. A separator.
+4. Open Whalias
+5. Settings…
+6. A separator.
+7. Shutdown Whalias
+
+Clicking a name opens that `https://` link. Open Whalias shows the window. Settings… opens Settings. Shutdown Whalias asks "Shutdown Whalias?" and the confirm button is "Shutdown Whalias". It then removes the controller and exits. Closing the window, or quitting the app without that command, hides the window and leaves names working.
+
+### Status phrases
+
+The pill and the first line of the tray menu use one of these, and no other wording:
+
+- Checking…
+- Docker was not found
+- Docker is not running
+- Not installed yet
+- Controller is missing
+- Controller name is taken
+- Controller is not running
+- Tunnel is down
+- Name lookups are missing
+- All set
+
+Clicking the pill shows four rows, named Docker, Controller, Tunnel, and Name lookups. The one fix button, when there is one, is Start, Repair, or Restart tunnel.
+
+### Window
+
+Names are grouped by Compose project. A container with no Compose name is its own card. Each name has a copy button. A name is a link only when `whalias ls --json` gives it `https://<name>`. There is no `http://` Open URL.
+
+The Controller menu is Start, Stop, Restart, then a separator, then Recreate. Rebuild appears only when the image is a local folder.
+
+Settings has two tabs, General and Maintenance. General has the image choice, the hosts-file fallback, start at login, and Shutdown Whalias. Maintenance has Repair, Restart tunnel, Trust CA, Remove CA trust, technical details, and Uninstall. The Mac also has "Show menu bar icon as full color" on General. That setting is Mac only. The Windows tray icon is the color whale.
+
+Started as the wrong user, the app says "Open Whalias as the logged-in user." and exits.
+
+### What stays different
+
+The Mac menu-bar icon can be a template image. The Windows tray icon is in color. The Mac asks with the system password dialog. Windows asks with UAC. Linux asks with its own administrator dialog, which is still undecided. Those are the platform's own controls. The words and the order above do not change to match them.
+
+### Linux
+
+Linux does not grow a tray menu to match this list. `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall` are the shared actions, and `whalias ls --json` is the shared name list. A sentence Linux shows for the same situation uses the wording in this section. Where Linux gets Repair, Trust CA, the image setting, and the rest of the window is still [linux-release.md](linux-release.md) section 0.
+
 ## Host WireGuard binaries
 
 The Mac app ships `wireguard-go` and `wg`. First launch copies them to `/usr/local/libexec/whalias/`, root-owned, so launchd does not depend on the app bundle staying in place. A person does not install them first.
@@ -149,6 +206,8 @@ Windows uses the same rule once the tunnel is a service: `wireguard-go.exe` plus
 ## Windows
 
 The product path mirrors macOS. The tray app is the install. An MSI on a GitHub release, or winget, puts it on the machine. First launch installs the service, the NRPT rule, the controller, the CA, and the `whalias` command. There is no `install.ps1`. The service is the Mac helper: Wintun, the route, and `wireguard-go`. The tray is this window. Signing is deferred, the same way the Mac release skips notarization. The checklist is [windows-release.md](windows-release.md).
+
+Decided on 2 December 2026. The window is C# on .NET, WPF, published self-contained. The `whalias` command stays the Go binary in `cmd/whalias-host`. The service is a separate Go executable and does not link the UI. .NET stays rejected for the controller. None of this Windows code is written yet.
 
 The data path is not proven. The Windows spike scripts have not been run. The loopback sentences in the design are earlier guesses, not this path. The checklist starts with those spikes. The window has not been started, and the service has not been started.
 

@@ -10,14 +10,14 @@ It is available for macOS 26 or later on Apple Silicon, with Docker Desktop or O
 
 ## How it works
 
-Start containers the way you already do. Whalias gives each one a name and its own address on your Mac, so browsers, terminals, and database clients reach it directly.
+Start containers the way you already do. Whalias gives each one a name and its own address on your computer, so browsers, terminals, and database clients reach it directly.
 
 A Compose project with no `ports:` section still gets names. For a project called `bookstore` and a service called `web`, the name is `web.bookstore.wha.internal`. A second project can use port 3000 at the same time, at its own name.
 
 Open a web app by name, over trusted HTTPS:
 
 1. Open `https://web.bookstore.wha.internal`. There is no `localhost:3000` to remember.
-2. Whalias presents a certificate your Mac already trusts.
+2. Whalias presents a certificate your computer already trusts.
 3. The request reaches the app on port 3000. Whalias finds ports 80, 8080, 5000, and 8000 the same way. Other ports need one label.
 4. WebSockets, hot reload, and HTTP/2 work. `web.analytics.wha.internal` can run beside it on its own port 3000.
 
@@ -38,7 +38,7 @@ Databases and other TCP services are reached by name on their usual port, with n
 
 OrbStack is a Docker and Linux runtime for macOS with built-in `.orb.local` names. Those names are part of the OrbStack engine. Whalias is open source and runs on Docker Desktop or OrbStack. If you already use OrbStack, its built-in names may be all you need.
 
-Reverse proxies such as Caddy, Traefik, and nginx-proxy route HTTP by hostname. They usually listen on ports 80 and 443 on the Mac, and each project needs labels or a shared network. Databases still need their own host ports.
+Reverse proxies such as Caddy, Traefik, and nginx-proxy route HTTP by hostname. They usually listen on ports 80 and 443 on the computer, and each project needs labels or a shared network. Databases still need their own host ports.
 
 mkcert, localias, and dnsmasq are for certificates, names, and DNS that you set up by hand. Everything shares `127.0.0.1`, so two projects cannot both use port 5432.
 
@@ -53,9 +53,9 @@ The longer comparison is in [Overview](docs.md).
 - Firefox, Node.js, and Python keep their own certificate lists, so each needs [one extra setting](install.md).
 - Setup asks for your administrator password, and macOS then asks again to trust the Whalias certificate.
 - Releases are not notarized by Apple yet, so macOS may ask you to approve the first launch.
-- `.wha.internal` names are for your Mac. Containers reach each other by their usual Docker names.
+- `.wha.internal` names are for your computer. Containers reach each other by their usual Docker names.
 - Plain `docker run` containers need a network you create. Compose creates one for you.
-- Tested with Docker Desktop and OrbStack running on your Mac.
+- Tested so far with Docker Desktop and OrbStack on macOS.
 
 ## Why .wha.internal
 

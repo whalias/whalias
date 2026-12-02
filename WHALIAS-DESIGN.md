@@ -1226,7 +1226,7 @@ OS's own tools. On macOS this build the helper script does not add the CA to the
 | DNS responder | `miekg/dns` |
 | Status page and internal API | Later. On Linux, `net/http` and `html/template`. Not this macOS build |
 | Image | `CGO_ENABLED=0` static build, `linux/arm64` and `linux/amd64`. This macOS build's image also includes `iproute2`, `iptables`, and `wireguard-tools`, and the container is privileged. Tag `whalias:local` |
-| Host setup | The host app. A DMG on macOS, an MSI on Windows. The macOS tunnel helper is `host/macos/helper.sh`, copied into the app. It is not a Go binary this repository signs |
+| Host setup | The host app. A DMG on macOS, an MSI on Windows. The macOS tunnel helper is `host/macos/helper.sh`, copied into the app. It is not a Go binary this repository signs. On Windows the service is Go, decided 2 December 2026. The window is not |
 
 ### Repository layout
 
@@ -1236,9 +1236,12 @@ it.
 ```text
 whalias/
   cmd/whalias/          container binary: controller, ls, ca, version. relay is the Linux subcommand
+  cmd/whalias-host/     host command: ls, open, ca, uninstall. The Windows tray calls this binary
   internal/             controller, dns, ca, proxy, names, docker. relay and the status API are Linux / later
   app/macos/            Whalias.app: window, setup, and the bundled helper
+  app/windows/          later: WPF tray. Not built
   host/macos/           helper.sh, the LaunchDaemon plist, and the WireGuard build
+  host/windows/         later: Go service. Not built
   extension/            Docker Desktop extension. Later, not this build
   site/                 whalias.dev. Placeholder page, deployed to Cloudflare Pages
   test/e2e/             end-to-end tests against a real Docker engine
@@ -1416,7 +1419,8 @@ Windows mirrors the Mac install. The tray app is the product, from a GitHub rele
 First launch installs a service for the tunnel, the NRPT rule, the controller, the CA, and the
 `whalias` command. Neither exists yet. The spike scripts have not been run. The checklist is
 [docs/windows-release.md](docs/windows-release.md). The Mac checklist is
-[docs/macos-release.md](docs/macos-release.md). Signing is deferred on both.
+[docs/macos-release.md](docs/macos-release.md). Signing is deferred on both. The languages are
+decided below.
 
 The first Mac distribution is an unsigned DMG, allowed from System Settings, or the Homebrew cask.
 The Apple Developer Program ($99 USD per year, Developer ID and notarization included) waits until
@@ -1428,6 +1432,23 @@ A name with a probe target has `https://<name>` and no port. `certificate` is `c
 `whalias`. A name with no target omits `url` and `certificate`. There is no `http://` Open URL.
 `whalias ls --json` prints that name list. The snapshot and the Mac window are the implementation.
 The Windows tray waits until the tunnel is a service.
+
+### Windows host languages
+
+Decided on 2 December 2026. The plan is [docs/windows-release.md](docs/windows-release.md) and
+[docs/host-app.md](docs/host-app.md). Nothing here is built. The tunnel spikes have not been run.
+
+The Mac split stays. The window is C# on .NET, WPF, published self-contained in the MSI, with the
+WinForms notify icon for the tray. The `whalias` command stays the Go binary in `cmd/whalias-host`.
+The Windows service is a separate Go executable. It starts `wireguard-go`, owns the route, and
+answers the tray. It does not link the UI.
+
+The Windows window copies the Mac window. Labels, tray-menu order, and flows are the Shared surface
+in [docs/host-app.md](docs/host-app.md). The Mac app is the reference. Linux has no tray. It uses the
+same command and the same sentences, and it does not grow a window to match.
+
+.NET was rejected for the controller on 19 November 2026. That rejection stands. The controller
+stays the Go image.
 
 ### Login Items name
 
@@ -1675,7 +1696,7 @@ Resolved on 20 November 2026, from spikes 18 and 19:
 | On macOS, loopback mappings or the tunnel? | The tunnel. Stable addresses in a subnet only the tunnel routes, NAT to the container's current bridge address, TLS terminated in the Whalias container. `127.87` is not the macOS plan | Section 3 |
 | Do Linux and Windows keep the loopback model? | Not decided here. Linux stays on the loopback plan in this document. Windows sentences stay earlier guesses. Neither is converted to the macOS tunnel | Section 3 |
 
-Still open: nothing in this revision decides Windows, and nothing here moves Linux off loopback.
+Still open: the Windows data path is not decided, and nothing here moves Linux off loopback. The Windows host languages are decided in section 14.
 
 ### Developing on OrbStack
 
@@ -1715,6 +1736,7 @@ Made on 19 November 2026, after a review of this document.
 | macOS data path | A privileged Whalias container terminates kernel WireGuard. A root launchd helper script runs `wireguard-go -f utun` and owns one route for `10.254.253.0/24`. Names use stable tunnel addresses, not `127.87` and not the bridge address. No relays, no `lo0` aliases, no root bind of 80 and 443. The app's first launch adds the public CA to the System keychain. Spikes 21 and 22 | Section 3 |
 | Linux data path | Loopback and relays, unchanged. Not the macOS tunnel | Sections 3, 6 |
 | Windows data path | Not decided. Earlier loopback guesses are left in the text. Not converted to the tunnel | Sections 3, 8, 15 |
+| Windows host languages | Decided 2 December 2026. The window is C# on .NET, WPF. The `whalias` command stays `cmd/whalias-host`. The service is Go. .NET stays rejected for the controller | Section 14 |
 | macOS privileged ports | Superseded on macOS by the tunnel. The spike record stands: Docker Desktop 4.99.0's publish binds `*:80` and `*:443`, and a root bind of one alias blocks a later wildcard publish. That bind is not the macOS product | Sections 6, 11, 12 |
 | Bootstrap | On macOS, one ordinary bridge named `whalias`, not `--internal`, not `10.250.0.0/16`, not `whalias-edge`. On Linux, both networks, and the controller joins `whalias` with the alias `wha.internal` | Section 7 |
 | HTTPS port choice | On macOS, a `dev.whalias.http-port` other than 443 is tried first: if it accepts, proxy the container's `wha.internal` names to it even when TCP 443 accepts, and splice any other server name to the container's 443 when 443 accepts; if it does not accept, no proxy and no pass-through. With no label, a label that is not a port, or 443, pass the handshake through when TCP 443 accepts; otherwise, unless the label is 443, proxy to the first of 80, 8080, 3000, 5000, 8000 that accepts; if none accept, no proxy. The proxied hop is cleartext HTTP/1.1, or cleartext HTTP/2 with no fallback when `dev.whalias.upstream` is exactly `h2c`; the splice to the container's 443 does not use that label. On Linux, the relay uses the expose list: the label, else the first of those ports that is exposed, else no 443 | Section 10 |

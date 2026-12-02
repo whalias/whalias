@@ -1,6 +1,6 @@
 # macOS release checklist
 
-Follow this from the current tree to a macOS release other people can install. The product shape is [host-app.md](host-app.md) and [WHALIAS-DESIGN.md](../WHALIAS-DESIGN.md) section 14. Every item was checked against the code on 30 November 2026.
+Follow this from the current tree to a macOS release other people can install. The product shape is [host-app.md](host-app.md) and [WHALIAS-DESIGN.md](../WHALIAS-DESIGN.md) section 14. The checked lists were last compared with the tree on 2 December 2026, at `v0.1.3`. Section 7 has not been run against that release.
 
 Signing is out of this list. No Apple Developer Program, no Developer ID, no notarization, no Mac App Store. Those cost $99 a year and can wait. The release is an unsigned DMG on a GitHub release, and a Homebrew cask. A person who downloads the DMG allows it from System Settings, Privacy & Security, or runs `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` on the copy in Applications when that pane does not offer Open Anyway.
 
@@ -21,6 +21,7 @@ Controller
 Helper
 
 - [x] `host/macos/helper.sh` owns the `utun` and the route `10.254.253.0/24`. When the controller stops, it closes the tunnel and keeps running. It opens the tunnel again when the controller is back.
+- [x] The tunnel counts as up only when `route -n get -net 10.254.253.0/24` is that subnet on a `utun`. A cloned host route for `10.254.253.1` has no mask and is not that route. The app uses the same lookup. This shipped in `0.1.2`.
 - [x] At start it uses the first WireGuard pair that runs and meets the shipped snapshot floors: `/opt/homebrew/bin/`, then `/usr/local/bin/`, then `/usr/local/libexec/whalias/`. It does not search `PATH`. The libexec copies must be root-owned.
 - [x] The app, running as the user, reads the current `docker` context and records its socket in `/var/lib/whalias/docker.host`. The helper talks to that socket with `curl`. It does not open Docker.app and it does not inspect a context.
 - [x] `dev.whalias.tunnel.plist` has `KeepAlive` false, `AbandonProcessGroup` false, and `AssociatedBundleIdentifiers` set to `dev.whalias.app`. `app/macos/build.sh` refuses to build if any of these change.
@@ -43,7 +44,7 @@ App
 - [x] The window can restart the tunnel, and start, stop, restart, recreate, or (local build) rebuild the controller.
 - [x] The window can turn the hosts-file fallback on and off. It stays off until the person turns it on. It writes the current names once, and the site says to turn it off and on after adding containers.
 - [x] The window can trust the CA again or remove it and its trust setting. Remove leaves `/etc/whalias/ca.untrusted`, and Repair does not trust the CA again while it is there.
-- [x] A later launch starts the controller without a password and runs Repair only when a piece is missing or the installed helper differs from the app's.
+- [x] A later launch starts the controller without a password and runs Repair only when a piece is missing, the installed helper differs from the app's, or `/usr/local/bin/whalias` differs from the copy in the app.
 - [x] Start at login is on after first launch and can be turned off in Settings.
 - [x] `whalias ls`, `whalias open`, `whalias ca`, and `whalias uninstall` are the commands. `whalias ca` prints the public certificate at `/etc/whalias/ca.pem`.
 
@@ -66,8 +67,8 @@ Packaging and docs
 ## 1. Controller
 
 - [x] Release stable addresses whose container has been gone for 180 days (`address.ReleaseAfter`, fixed, not a setting), and give a new identity the longest-gone address when the block is full. `Book.Release` runs on every reconcile in `cmd/whalias/main.go`, with tests in `internal/address/address_test.go`.
-- [x] Set the controller version at build time. The `Dockerfile` passes `-ldflags "-X main.version=${VERSION}"`. `VERSION` defaults to `dev`. A release build passes `--build-arg VERSION=0.1.0`.
-- [x] Build `docker.io/whalias/whalias:0.1.0` for `linux/arm64` and push it. `whalias version` in that image prints `0.1.0`. Digest `sha256:2d466ff8dff769d5f39d074bed9d391bfcd182fcfa685796abe8300645a31215`.
+- [x] Set the controller version at build time. The `Dockerfile` passes `-ldflags "-X main.version=${VERSION}"`. `VERSION` defaults to `dev`. `release.sh` passes `--build-arg VERSION` for the version it is publishing.
+- [x] `docker.io/whalias/whalias:0.1.3` is the current image, built for `linux/arm64`. Digest `sha256:24c75324f61ad156f278e8bbc2841196cca6df58f365161ec79592876066d305`. Tags `v0.1.0` through `v0.1.3` are published. `0.1.0` was the first.
 
 ## 2. Helper
 
@@ -77,7 +78,7 @@ Packaging and docs
 
 ## 3. App
 
-- [x] Pin the release digest in `ReleaseImage.digest` in `app/macos/Sources/Whalias/Paths.swift`. It is `sha256:2d466ff8dff769d5f39d074bed9d391bfcd182fcfa685796abe8300645a31215`, the digest of `docker.io/whalias/whalias:0.1.0`. Docker Hub is now the default install choice.
+- [x] Pin the release digest in `ReleaseImage.digest` in `app/macos/Sources/Whalias/Paths.swift`. It is `sha256:24c75324f61ad156f278e8bbc2841196cca6df58f365161ec79592876066d305`, the digest of `docker.io/whalias/whalias:0.1.3`. Docker Hub is the default install choice.
 - [x] Make Docker Hub the default choice once a real digest is set. While `ReleaseImage.digest` is the all-zero placeholder, Docker Hub stays disabled and a first launch selects the local folder. A real digest leaves Docker Hub selected, and Install no longer requires a local folder.
 - [x] Show `AppModel.status` in the window. Repair, Uninstall, and the CA buttons put their result there, including "Docker did not answer…". A refresh no longer replaces that line with the name-list error.
 - [x] The window does not start, stop, or restart the person's containers. `docs/host-app.md` no longer says it does. The names list can copy and open a name.
@@ -89,24 +90,24 @@ Packaging and docs
 
 - [x] The window says when Docker did not answer. `whalias uninstall` prints it, and the window shows `AppModel.status`.
 - [x] Turn off Start at login on a finished Uninstall. `AppModel.uninstall()` calls `WhaliasLoginItem.unregister()` and stores the choice as off. A failed unregister is shown in the window.
-- [ ] The Homebrew cask uninstall runs the same cleanup. `packaging/homebrew/Casks/whalias.rb` is the formula. Its sha256 is filled in, from an earlier local disk image, and `release.sh` replaces it with the checksum of the image it uploads. The cask is not in `whalias/homebrew-tap` yet.
+- [x] The Homebrew cask uninstall runs the same cleanup. `packaging/homebrew/Casks/whalias.rb` is version `0.1.3`, and that file is in `whalias/homebrew-tap`. `uninstall_preflight` runs `/Applications/Whalias.app/Contents/Resources/whalias uninstall`. Whether that cleanup succeeds on a machine is still a section 7 check.
 
 ## 5. Package it, still unsigned
 
-- [ ] Commit the current tree before the release tag. The app, the site, and `release.sh` are already on `main`. Still uncommitted: the certificate-trust fix, the name cards, the first-launch image wording, the disk-image layout, and the matching site and README copy.
+- [x] `v0.1.3` is committed and tagged. Homepage wording edited after that tag, in `site/index.html`, `site/index.md`, `site/assets/styles.css`, and `site/llms-full.txt`, is not part of the release until it is committed.
 - [x] Add `/app/macos/.build/` to `.gitignore` before that commit.
-- [x] `app/macos/package-dmg.sh` builds Whalias.app and an unsigned `Whalias-0.1.0-arm64.dmg`. The window shows the app, a link to `/Applications`, and an arrow between them.
+- [x] `app/macos/package-dmg.sh` builds Whalias.app and an unsigned `Whalias-<version>-arm64.dmg` from the version in `Info.plist`. The published asset is `Whalias-0.1.3-arm64.dmg`. The window shows the app, a link to `/Applications`, and an arrow between them.
 - [x] `.github/workflows/release.yml` runs on a `v*` tag. It runs `go test ./...`, `bootstrap_test.sh`, and `wgselect_test.sh`, and checks that `ReleaseImage.digest` is the Docker Hub digest for that tag. `release.sh` publishes the image, the disk image, and the Homebrew tap. The runner is `macos-26`.
-- [x] `ReleaseImage.digest` is the digest Docker Hub reports for `docker.io/whalias/whalias:0.1.0`. The disk image built from this tree pulls that digest.
-- [x] `Info.plist` is `0.1.0`, build `1`. The published controller image prints `0.1.0`. `CHANGELOG.md` is `0.1.0 - 2026-11-30`. The git tag `v0.1.0` waits until the release commit.
-- [ ] GitHub release with the unsigned DMG. Release notes say the app is unsigned, point at System Settings, Privacy & Security, and include `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` for when Open Anyway is unavailable. `whalias/whalias` has no releases yet.
-- [ ] Homebrew cask `whalias/tap/whalias` that installs the app and whose uninstall runs the cleanup above. It does not depend on `wireguard-go` or `wireguard-tools`. The `whalias/homebrew-tap` repository exists and is empty.
+- [x] `ReleaseImage.digest` is the digest Docker Hub reports for `docker.io/whalias/whalias:0.1.3`. A disk image built from this tree pulls that digest.
+- [x] `Info.plist` is `0.1.3`, build `4`. `CHANGELOG.md` has `0.1.3 - 2026-11-30`. The git tag is `v0.1.3`.
+- [x] GitHub release `v0.1.3` has the unsigned `Whalias-0.1.3-arm64.dmg`. `release.sh` writes notes that say the app is unsigned, point at System Settings, Privacy & Security, and include `sudo xattr -dr com.apple.quarantine /Applications/Whalias.app` for when Open Anyway is unavailable.
+- [x] Homebrew cask `whalias/tap/whalias` installs the app. It does not depend on `wireguard-go` or `wireguard-tools`. The cask in `whalias/homebrew-tap` is version `0.1.3`.
 
 ## 6. Website and docs
 
-- [x] Publish `site/` at https://whalias.dev. `deploy-site.yml` runs `wrangler deploy`, which uploads `site/` as static assets on the existing Worker `damp-bonus-2419`. That Worker already has the custom domain. It is not a Pages project, so `pages deploy` cannot see it. The live pages are the last push to `main`. The certificate-prompt and image-choice edits in this working tree go out on the next push that touches `site/`.
-- [ ] Put the cask in the tap before the Homebrew command works. `README.md`, `site/install.html`, and `site/assets/site.js` already show `brew install --cask whalias/tap/whalias`, and `release.sh` leaves that copy in place when it is already there. The `whalias/homebrew-tap` repository is still empty, so the command does not work yet.
-- [x] `README.md` says the first launch asks for the administrator password and then the certificate prompt, gives the quarantine command when Open Anyway is unavailable, and says dragging the app to the Trash leaves cleanup to the helper's next start.
+- [x] Publish `site/` at https://whalias.dev. `deploy-site.yml` runs `wrangler deploy`, which uploads `site/` as static assets on the existing Worker `damp-bonus-2419`. That Worker already has the custom domain. It is not a Pages project, so `pages deploy` cannot see it. The live pages are the last push to `main`. Homepage wording edited after `v0.1.3` is not live until that push.
+- [x] The cask is in `whalias/homebrew-tap`. `README.md`, `site/install.html`, and `site/assets/site.js` show `brew install --cask whalias/tap/whalias`.
+- [x] `README.md` links to https://whalias.dev, says the first launch asks for the administrator password and then the certificate prompt, gives the quarantine command when Open Anyway is unavailable, and says dragging the app to the Trash leaves cleanup to the helper's next start.
 - [x] `docs/host-app.md` describes the shipped app. It no longer says nothing is implemented, and it does not offer start, stop, or restart for the person's containers.
 - [x] Retire the old development install. `docs/macos.md` is how to build the app. `docs/macos-testing.md`, `test/macos/live-checks.sh`, and `scripts/macos/` are deleted.
 - [x] `WHALIAS-DESIGN.md` names `app/macos` and `host/macos/helper.sh` as the macOS install.
@@ -116,7 +117,7 @@ Packaging and docs
 
 The first pass is on this Mac: uninstall Whalias, then install the disk image and run the same checks. A Mac that did not build the app comes later, once from the DMG and once from the cask.
 
-Tried on this Mac on 30 November 2026, from `app/macos/.build/Whalias-0.1.0-arm64.dmg`: uninstall, install, approve the certificate prompt, and the name list came up. The checks below are still open. A second Mac is later.
+Tried on this Mac on 30 November 2026, from `app/macos/.build/Whalias-0.1.0-arm64.dmg`: uninstall, install, approve the certificate prompt, and the name list came up. The checks below were left open. After that pass the window could say the tunnel was down while `10.254.253.0/24` was still on the `utun`, because it read a cloned host route for `10.254.253.1`. `0.1.2` asks for the network route instead. These checks have not been repeated on `0.1.3`. A second Mac is later.
 
 - [ ] Docker Desktop: first launch from Docker Hub, then `https://` for a proxied name opens in Safari and Chrome without a certificate warning.
 - [ ] OrbStack as the current context: the same path, without a Docker.app install.

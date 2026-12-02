@@ -11,7 +11,7 @@ Linux has two data paths, one per engine:
 - **Docker Engine, rootful.** Each container gets a loopback address in `127.87.0.0/24`. A relay container per container publishes its exposed TCP ports on that address. No host tunnel and no resident host process. DNS is a systemd-resolved drop-in.
 - **Docker Desktop on Linux.** The containers are in a VM, as on a Mac. The shape is the Mac one: a privileged controller, a host WireGuard tunnel to `10.254.253.0/24`, and a root helper. On Linux the helper is a systemd system unit, `WantedBy=multi-user.target`, in the role of `dev.whalias.tunnel`.
 
-A Linux tray icon is not part of this plan. GNOME and KDE do not share one tray API, and a Flatpak build would be sandboxed away from the Docker socket.
+A Linux tray icon is not part of this plan. GNOME and KDE do not share one tray API, and a Flatpak build would be sandboxed away from the Docker socket. Linux still uses the same `whalias` command and the same sentences as the Mac window. That list is [host-app.md](host-app.md) under Shared surface. Linux does not grow a menu to match the tray.
 
 ## 0. Decide the install
 

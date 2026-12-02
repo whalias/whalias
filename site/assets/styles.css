@@ -599,6 +599,18 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   transform: translateY(1px);
 }
 
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active {
+  cursor: not-allowed;
+  opacity: 0.62;
+  box-shadow: none;
+  transform: none;
+  background: var(--bg-subtle);
+  color: var(--ink-subtle) !important;
+  border-color: var(--border);
+}
+
 .btn-primary {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-ink) !important;
@@ -787,6 +799,10 @@ html[data-theme="light"] .theme-toggle .icon-moon {
   align-items: center;
   gap: 12px;
   margin-top: 28px;
+}
+
+.hero-actions + .hero-actions {
+  margin-top: 12px;
 }
 
 .hero-meta {
