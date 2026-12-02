@@ -501,12 +501,14 @@ ensure_container() {
 	prepare_image || return 1
 	key_mount=$(CDPATH= cd -- "$KEYDIR" && pwd -P) || return 1
 	[ "$key_mount" = /private/var/lib/whalias/keys ] || return 1
+	# OrbStack uses this label for the container icon.
 	run_docker run -d \
 		--name whalias \
 		--network whalias \
 		--restart=always \
 		--privileged \
 		--label dev.whalias.role=controller \
+		--label dev.orbstack.icon=https://whalias.dev/assets/logo.svg \
 		--env-file "$CONFIG" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "${key_mount}:/keys" \

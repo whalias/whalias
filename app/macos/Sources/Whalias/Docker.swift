@@ -160,6 +160,8 @@ func dockerArguments(image: String, keysMount: String) -> [String] {
         "--restart=always",
         "--privileged",
         "--label", "dev.whalias.role=controller",
+        // OrbStack uses this label for the container icon.
+        "--label", "dev.orbstack.icon=https://whalias.dev/assets/logo.svg",
         "--env-file", "/etc/whalias/config.env",
         "-v", "/var/run/docker.sock:/var/run/docker.sock",
         "-v", "\(keysMount):/keys",
