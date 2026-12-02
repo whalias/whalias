@@ -1,10 +1,17 @@
 # Whalias
 
+[![Docs](https://img.shields.io/badge/docs-whalias.dev-111827)](https://whalias.dev)
+[![macOS](https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-black)](https://whalias.dev/install.html)
+[![Release](https://img.shields.io/github/v/release/whalias/whalias)](https://github.com/whalias/whalias/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE.txt)
+
 ![Whalias](docs/logo.svg)
 
-Whalias gives each Docker container a name under `wha.internal`, such as `web.myproject.wha.internal`, on every port that container listens on.
+Whalias gives each Docker container a name under `.wha.internal`, such as `web.myproject.wha.internal`, its own address, and HTTPS the browser trusts. Several projects can use the same port at once.
 
-You need macOS, and Docker Desktop or OrbStack running.
+Documentation is at [whalias.dev](https://whalias.dev).
+
+You need macOS 26 or later on Apple Silicon, and Docker Desktop or OrbStack running. Linux and Windows are planned.
 
 ## Homebrew
 
